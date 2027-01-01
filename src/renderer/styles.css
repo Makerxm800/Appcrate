@@ -378,3 +378,332 @@ html[data-scheme="light"][data-style="meadow"]{
 .rank-row .card-actions .primary-btn,.rank-row .card-actions .ghost-btn{height:34px;padding:0 13px;font-size:12.5px}
 
 [hidden]{display:none!important}
+
+/* ================= v1.0.1: responsive layout, hover, tabs, surfaces ===== */
+/* Every interactive thing gets a clear hover + active + keyboard focus,
+   in Dark and Light. Accent-soft alone was too weak to see. */
+button{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.icon-btn,.gear-btn,.chip,.ghost-btn,.primary-btn,.mode-btn,.style-btn,.seg button,
+.toggle,.tab,.group-chip,.side-new,.card,.rank-row,.palette-item,.menu button,
+.history-item,.see-all,.search-pill,.wc,.x-btn,.tab-x,.danger-btn{
+  transition:background-color .16s ease,color .16s ease,border-color .16s ease,
+    box-shadow .16s ease,transform .16s ease,opacity .16s ease}
+.icon-btn:hover:not(:disabled),.side-new:hover{background:var(--accent-soft);color:var(--text);
+  box-shadow:inset 0 0 0 1px var(--border)}
+.icon-btn:active:not(:disabled){transform:scale(.92);background:var(--accent);color:var(--accent-text)}
+.gear-btn:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);
+  box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.gear-btn:active{transform:scale(.92)}
+.chip:hover{color:var(--text);border-color:var(--accent);background:var(--accent-soft);transform:translateY(-1px)}
+.chip:active{transform:scale(.96)}
+.chip.active:hover{background:var(--accent);color:var(--accent-text);filter:brightness(1.08)}
+.primary-btn:hover:not(:disabled){filter:brightness(1.12);box-shadow:0 6px 18px rgba(0,0,0,.22);transform:translateY(-1px)}
+.primary-btn:active:not(:disabled){transform:scale(.96);box-shadow:none}
+.ghost-btn:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft);color:var(--text);transform:translateY(-1px)}
+.ghost-btn:active:not(:disabled){transform:scale(.96)}
+.ghost-btn.small{height:32px;padding:0 12px;font-size:12.5px;border-radius:10px}
+.mode-btn:hover,.style-btn:hover{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-1px)}
+.mode-btn.selected:hover,.style-btn.selected:hover{background:var(--accent-soft)}
+.seg button:hover:not(.selected){background:var(--accent-soft);color:var(--text)}
+.seg button:active{transform:scale(.95)}
+.toggle:hover{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.toggle:active::after{width:24px}
+.toggle.on:active::after{left:19px}
+.see-all:hover{color:var(--text);text-decoration:underline}
+.card:hover,.rank-row:hover{border-color:var(--accent);transform:translateY(-2px);
+  box-shadow:0 10px 26px rgba(0,0,0,.20)}
+.rank-row:active,.card:active{transform:translateY(0) scale(.995)}
+#search-box:hover{border-color:var(--accent)}
+#address{cursor:pointer;transition:border-color .16s,background-color .16s}
+#address:hover{border-color:var(--accent);background:var(--accent-soft)}
+#brand{cursor:default}
+
+/* window controls: three EQUAL hit areas, X red on hover, X stays still */
+#win-controls{display:flex;gap:4px;margin-left:6px;flex:none;align-items:center}
+.wc{width:46px;height:36px;min-width:46px;flex:none;display:grid;place-items:center;
+  border-radius:9px;color:var(--muted);background:transparent}
+.wc svg{width:13px;height:13px;display:block}
+.wc:hover{background:var(--accent-soft);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+.wc:active{transform:scale(.94)}
+.wc.close:hover{background:#e5484d;color:#fff;box-shadow:none}
+.wc.close:active{background:#c92f35;color:#fff}
+.x-btn:hover{background:#e5484d;color:#fff}
+.x-btn:active{transform:scale(.92)}
+
+/* search pill + history button in the tab bar */
+.search-pill{display:flex;align-items:center;gap:7px;height:34px;padding:0 12px;flex:none;
+  border-radius:99px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);
+  font-weight:700;font-size:12.5px}
+.search-pill kbd{font:inherit;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:6px;
+  border:1px solid var(--border);background:var(--surface);color:var(--muted)}
+.search-pill:hover{color:var(--text);border-color:var(--accent);background:var(--accent-soft);
+  box-shadow:0 4px 14px rgba(0,0,0,.16);transform:translateY(-1px)}
+.search-pill:active{transform:scale(.96)}
+
+/* ---- tabs redesigned: animated open/close/switch, clear X ---- */
+#tabstrip{flex:1 1 auto;min-width:0;max-width:none;scroll-behavior:smooth}
+.tab{min-width:52px;max-width:210px;flex:1 1 150px;padding:0 6px 0 11px;gap:8px;
+  border-radius:11px 11px 0 0;transform-origin:bottom center}
+.tab.tab-new{animation:tab-in .24s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes tab-in{from{opacity:0;transform:translateY(7px) scale(.96)}}
+.tab.closing{animation:tab-out .17s ease forwards;pointer-events:none}
+@keyframes tab-out{to{opacity:0;transform:translateY(5px) scale(.92);flex-basis:0;min-width:0;
+  padding-left:0;padding-right:0;margin-left:-4px}}
+.tab:hover{background:var(--accent-soft);color:var(--text)}
+.tab.active{background:var(--tab-active);color:var(--text);border-color:var(--border);
+  box-shadow:inset 0 3px 0 var(--accent),0 -4px 14px rgba(0,0,0,.14)}
+.tab.active:hover{background:var(--tab-active)}
+.tab .tab-title{flex:1;min-width:0}
+.tab img.fav{transition:transform .16s ease}
+.tab:hover img.fav{transform:scale(1.12)}
+.tab.sleeping{opacity:.6}
+.tab.sleeping:hover{opacity:.9}
+.tab .audio{font-size:12px;flex:none;cursor:pointer;border-radius:6px;padding:1px 2px}
+.tab .audio:hover{background:var(--accent-soft)}
+/* tab X: always reachable, fades in on hover/active, red hover, no spin */
+.tab-x{width:24px;height:24px;min-width:24px;border-radius:7px;font-size:16px;
+  opacity:0;color:var(--muted);background:transparent}
+.tab:hover .tab-x,.tab.active .tab-x,.tab:focus-within .tab-x{opacity:1}
+.tab-x:hover{background:#e5484d;color:#fff;opacity:1}
+.tab-x:active{transform:scale(.88);background:#c92f35;color:#fff}
+.tab.pinned{flex:none;min-width:46px;max-width:46px;padding:0}
+.tab.pinned .tab-x{display:none}
+#sidetabs .tab{flex:none}
+#sidetabs .tab.tab-new{animation:tab-in-side .24s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes tab-in-side{from{opacity:0;transform:translateX(-8px)}}
+#sidetabs .tab.pinned{max-width:none}
+#sidetabs .tab.pinned .tab-x{display:grid}
+.group-chip{transition:filter .15s,transform .15s}
+.group-chip:active{transform:scale(.95)}
+#new-tab{font-size:20px;font-weight:600}
+#new-tab:hover{transform:translateY(-1px)}
+.tab-overflow{flex:none;align-self:center;font-size:11px;font-weight:800;color:var(--muted);
+  padding:4px 8px;border-radius:99px;border:1px solid var(--border);background:var(--surface2)}
+.tab-overflow:hover{color:var(--text);border-color:var(--accent);background:var(--accent-soft)}
+
+/* ---- responsive home: names first, buttons shrink/wrap, never overlap -- */
+#home{padding:clamp(14px,3vw,30px) clamp(14px,3.2vw,34px) 40px}
+#home-head{gap:14px}
+#home-actions{flex-wrap:wrap;justify-content:flex-end}
+#search-box{flex:1 1 200px;max-width:320px}
+#search{width:100%;min-width:0}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,258px),1fr))}
+.card{min-width:0}
+.card-top{min-width:0}
+.card-top>div:last-child{min-width:0;flex:1}
+.card-name{max-width:100%}
+.card-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-cat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-actions{flex-wrap:wrap}
+.card-actions .primary-btn,.card-actions .ghost-btn{flex:0 1 auto;white-space:nowrap}
+/* ranked rows: wide enough columns that YouTube/WhatsApp never truncate;
+   when a row is still tight its buttons wrap UNDER the name, cleanly */
+.ranked{grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:11px}
+.rank-row{flex-wrap:wrap;min-width:0;padding:13px 16px}
+.rank-info{flex:1 1 150px;min-width:132px}
+.rank-info .card-name span{white-space:nowrap;overflow:visible;text-overflow:clip}
+.rank-row .card-cat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank-row .card-actions{margin-left:auto;flex-wrap:nowrap}
+.rank-row .card-actions .primary-btn,.rank-row .card-actions .ghost-btn{white-space:nowrap}
+@media (max-width:560px){
+  .rank-row .card-actions{margin-left:0;width:100%}
+  .rank-row .card-actions .primary-btn{flex:1}
+}
+
+/* ---- freeze frame: native views hide under chrome surfaces, page stays
+   visible as a still image so Settings/palette/menu are never clipped -- */
+#freeze-frame{position:absolute;inset:0;overflow:hidden;background:var(--bg);z-index:2}
+#freeze-frame img{position:absolute;object-fit:cover;object-position:top left;display:block}
+#split-divider{z-index:3}
+
+/* ---- overlays / dialogs: clamped, animated both ways ---- */
+.overlay{padding:14px}
+.overlay.closing{animation:fade-out .15s ease forwards}
+@keyframes fade-out{to{opacity:0}}
+#settings,.dialog,#palette,#history-panel{max-width:calc(100vw - 28px);
+  max-height:calc(100vh - 28px)}
+#settings,.dialog{width:min(580px,calc(100vw - 28px))}
+.overlay.closing #settings,.overlay.closing .dialog,
+.overlay.closing #palette,.overlay.closing #history-panel{
+  animation:pop-out .15s ease forwards}
+@keyframes pop-out{to{opacity:0;transform:translateY(7px) scale(.985)}}
+.dialog-head{gap:10px;flex-wrap:wrap}
+.head-actions{display:flex;align-items:center;gap:8px}
+.setting-row{flex-wrap:wrap}
+.setting-row>div:first-child{flex:1 1 220px;min-width:0}
+.style-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr))}
+.mode-row{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dialog-actions{flex-wrap:wrap}
+.ask-dialog{width:min(440px,calc(100vw - 28px))}
+.ask-text{line-height:1.55;color:var(--muted);margin-bottom:14px;white-space:pre-line}
+.ask-text:empty{display:none}
+.ask-colors{display:flex;gap:9px;flex-wrap:wrap;margin:4px 0 16px}
+.ask-color{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);flex:none}
+.ask-color:hover{transform:scale(1.12);border-color:var(--text)}
+.ask-color.selected{border-color:var(--text);box-shadow:0 0 0 3px var(--accent-soft);transform:scale(1.08)}
+
+/* palette + history: animated, hover + keyboard selection identical */
+#palette{width:min(640px,calc(100vw - 28px));display:flex;flex-direction:column}
+#palette-results{max-height:min(54vh,520px)}
+.palette-item{min-width:0;animation:row-in .18s ease both}
+@keyframes row-in{from{opacity:0;transform:translateY(4px)}}
+.palette-item>div{min-width:0;flex:1}
+.palette-item:hover,.palette-item.selected{background:var(--accent-soft);
+  box-shadow:inset 0 0 0 1px var(--border)}
+.palette-item:active{transform:scale(.99)}
+.palette-kind{flex:none;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;
+  padding:3px 8px;border-radius:99px;background:var(--surface2);border:1px solid var(--border);color:var(--muted)}
+.palette-item.selected .palette-kind,.palette-item:hover .palette-kind{
+  background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+#history-panel{width:min(640px,calc(100vw - 28px));background:var(--surface);
+  border:1px solid var(--border);border-radius:18px;box-shadow:0 24px 64px rgba(0,0,0,.42);
+  overflow:hidden;animation:pop .18s ease;display:flex;flex-direction:column}
+#history-search-box{display:flex;align-items:center;gap:8px;margin:14px 16px 6px;height:42px;
+  padding:0 13px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);color:var(--muted)}
+#history-search-box:focus-within{border-color:var(--accent)}
+#history-search{border:none;background:none;outline:none;flex:1;min-width:0}
+#history-results{overflow-y:auto;padding:8px;max-height:min(56vh,540px)}
+.history-item{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:11px;
+  cursor:pointer;animation:row-in .18s ease both;min-width:0}
+.history-item img{width:20px;height:20px;border-radius:5px;flex:none}
+.history-item>div{min-width:0;flex:1}
+.history-item .t{font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-item .u{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.history-item .when{flex:none;color:var(--muted);font-size:11.5px;font-weight:700}
+.history-item:hover,.history-item.selected{background:var(--accent-soft);
+  box-shadow:inset 0 0 0 1px var(--border)}
+.history-empty{color:var(--muted);padding:22px 14px;text-align:center;line-height:1.55}
+
+/* context menu: icons, hover, keyboard focus, clamped + scrollable */
+.menu{min-width:248px;max-width:min(340px,calc(100vw - 16px));
+  max-height:calc(100vh - 16px);overflow-y:auto;animation:menu-in .15s cubic-bezier(.2,.9,.3,1.15);
+  transform-origin:top left}
+@keyframes menu-in{from{opacity:0;transform:translateY(-5px) scale(.97)}}
+.menu.closing{animation:menu-out .12s ease forwards}
+@keyframes menu-out{to{opacity:0;transform:translateY(-3px) scale(.98)}}
+.menu button{gap:10px;padding:9px 11px;white-space:nowrap}
+.menu button .mi{width:17px;height:17px;flex:none;display:grid;place-items:center;color:var(--muted)}
+.menu button .mi svg{width:16px;height:16px}
+.menu button .ml{flex:1;overflow:hidden;text-overflow:ellipsis}
+.menu button:hover:not(:disabled),.menu button.focused:not(:disabled){
+  background:var(--accent-soft);color:var(--text)}
+.menu button:hover:not(:disabled) .mi,.menu button.focused .mi{color:var(--accent)}
+.menu button:active:not(:disabled){transform:scale(.98)}
+.menu button:disabled{opacity:.42;cursor:default}
+.menu button.danger{color:#e5484d}
+.menu button.danger .mi{color:#e5484d}
+.menu button.danger:hover:not(:disabled){background:rgba(229,72,77,.14);color:#e5484d}
+.menu .menu-head{padding:8px 11px 5px;font-size:11px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* tab hover preview: real thumbnail or honest icon card, smooth in/out */
+#tab-preview{width:min(308px,calc(100vw - 16px));opacity:0;transform:translateY(6px) scale(.97);
+  transition:opacity .17s ease,transform .17s cubic-bezier(.2,.9,.3,1.15)}
+#tab-preview.show{opacity:1;transform:none}
+#tab-preview-media{position:relative;background:var(--surface2);aspect-ratio:16/9.4;overflow:hidden}
+#tab-preview-media>img{width:100%;height:100%;min-height:0;object-fit:cover;object-position:top center}
+#tab-preview-fallback{position:absolute;inset:0;display:flex;flex-direction:column;gap:9px;
+  align-items:center;justify-content:center;color:var(--muted);font-size:12px;font-weight:700;
+  background:linear-gradient(150deg,var(--surface2),var(--accent-soft))}
+#tab-preview-fallback img{width:44px;height:44px;border-radius:12px;min-height:0}
+#tab-preview-meta{padding:10px 13px 12px}
+#tab-preview-title{padding:0;font-size:13px}
+#tab-preview-url{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;margin-top:2px}
+
+/* toast: clamped, animated, never wider than the window */
+#toast{max-width:calc(100vw - 28px);text-align:center;animation:toast-in .2s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,10px) scale(.96)}}
+#toast.closing{animation:toast-out .16s ease forwards}
+@keyframes toast-out{to{opacity:0;transform:translate(-50%,8px) scale(.97)}}
+
+/* toolbar / tab bar shrink gracefully */
+#toolbar{gap:2px;padding:0 8px;overflow:hidden}
+#address{margin:0 4px}
+@media (max-width:1080px){
+  .search-pill span,.search-pill kbd{display:none}
+  .search-pill{padding:0 10px}
+  #brand span{display:none}
+}
+@media (max-width:860px){
+  #home-title{font-size:21px}
+  #home-sub{font-size:12.5px}
+  #home-actions{width:100%;justify-content:stretch}
+  #search-box{max-width:none}
+  #add-custom{flex:1}
+  #category-row{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+  #category-row::-webkit-scrollbar{display:none}
+  .chip{flex:none}
+  #nav-zoom-in,#nav-zoom-out{display:none}
+  #sidetabs{width:64px;padding:10px 6px}
+  #sidetabs .tab{justify-content:center;padding:0}
+  #sidetabs .tab .tab-title,#sidetabs .tab .badge,#sidetabs .tab .audio{display:none}
+  #sidetabs .tab .tab-x{position:absolute;top:2px;right:2px;width:18px;height:18px;min-width:18px;font-size:13px}
+  .side-new{font-size:0;text-align:center;padding:0}
+  .side-new::after{content:'+';font-size:19px}
+  .group-chip{max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (max-width:680px){
+  #brand{display:none}
+  .wc{width:40px;min-width:40px}
+  #nav-external,#nav-home{display:none}
+  .setting-row .seg{width:100%}
+  .setting-row .seg button{flex:1}
+  .dialog-actions .primary-btn,.dialog-actions .ghost-btn,.dialog-actions .danger-btn{flex:1}
+  #history-clear{display:none}
+}
+@media (max-height:560px){
+  #home{padding-top:14px}
+  #category-row{margin-top:13px}
+  #home h2{margin:17px 0 10px}
+  .overlay.top{padding-top:12px;align-items:start}
+}
+
+/* tab strip hugs its tabs so + sits right after them; spacer pushes
+   search/history/gear/window controls to the right edge */
+#tabstrip{flex:0 1 auto;max-width:calc(100vw - 470px)}
+@media (max-width:1080px){#tabstrip{max-width:calc(100vw - 330px)}}
+@media (max-width:680px){#tabstrip{max-width:calc(100vw - 260px)}}
+/* My Apps actions fit on one line in a normal card */
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,296px),1fr))}
+.card-actions{gap:6px}
+.card .card-actions .primary-btn,.card .card-actions .ghost-btn{padding:0 11px}
+@media (max-width:860px){
+  #category-row{mask-image:linear-gradient(90deg,#000 92%,transparent)}
+}
+
+/* ---- window controls like Pinloom: Windows native themed overlay,
+   macOS traffic lights, Linux custom equal set. Exactly one set. ---- */
+html[data-platform="win32"] #win-controls{display:none}
+html[data-platform="win32"] #tabbar{padding-right:146px}
+html[data-platform="darwin"] #win-controls{display:none}
+html[data-platform="darwin"] #brand{padding-left:72px}
+.wc{transition:background-color .15s ease,color .15s ease,transform .1s ease}
+.wc:active{transform:scale(.92)}
+
+/* ---- original Appcrate icons ---- */
+.ic{display:inline-grid;place-items:center;flex:none;line-height:0}
+.app-icon{display:block;flex:none}
+.icon-btn .app-icon,.gear-btn .app-icon{transition:transform .16s ease,color .16s ease}
+.icon-btn:hover .app-icon{transform:scale(1.1)}
+.gear-btn:hover .app-icon{transform:rotate(24deg)}
+.search-pill .app-icon{transition:transform .16s ease}
+.search-pill:hover .app-icon{transform:scale(1.12)}
+.tab .audio{display:grid;place-items:center;color:var(--accent)}
+.tab .audio:hover{color:var(--text)}
+.tab-sleep{display:grid;place-items:center;color:var(--muted);flex:none}
+.tab-x .app-icon{pointer-events:none}
+.section-head{display:flex;align-items:center;gap:8px}
+.section-head .app-icon{color:var(--accent)}
+#toast{display:flex;align-items:center;gap:9px}
+#toast .app-icon{color:var(--accent);flex:none}
+#space-banner{display:flex;align-items:center;gap:10px}
+#space-banner .app-icon{color:#d9930d;flex:none}
+.group-chip .app-icon{flex:none}
+.tab-overflow{display:flex;align-items:center;gap:6px}
+.menu button{padding:7.5px 11px}
+/* tab floor wide enough that favicon + X never clip at many tabs */
+.tab{min-width:68px;padding:0 5px 0 9px;gap:6px}
+.tab.pinned{min-width:46px}
