@@ -1,21 +1,43 @@
 name: Release
+
 on:
   push:
     tags: ['v*']
+  # Build-only dry run from the Actions tab; publish below only runs on tags.
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
   build:
+    name: Build (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
-            args: --win --x64 --ia32
-          - os: macos-14
+          # Windows is x64 only: Electron 44+ ships no win32-ia32 build,
+          # so an ia32 leg 404s downloading the Electron binary.
+          - name: Windows x64
+            os: windows-latest
+            args: --win --x64
+            artifact: appcrate-windows-x64
+          # macos-14 was retired 2026-11-02 ("configuration
+          # 'macos-14-arm64-us-default' is not supported"). macos-15 is the
+          # supported arm64 label; electron-builder cross-builds the x64
+          # dmg on it, so both archs come from this one job.
+          - name: macOS arm64+x64
+            os: macos-15
             args: --mac --arm64 --x64
-          - os: ubuntu-latest
+            artifact: appcrate-macos
+          - name: Linux x64
+            os: ubuntu-latest
             args: --linux --x64
+            artifact: appcrate-linux-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -25,29 +47,76 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Package
+        run: npx electron-builder ${{ matrix.args }} --publish never
       - uses: actions/upload-artifact@v7
         with:
-          name: appcrate-${{ matrix.os }}
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
           path: |
             dist/*.exe
             dist/*.dmg
             dist/*.AppImage
             dist/*.deb
-          if-no-files-found: ignore
+
   publish:
+    name: Publish release
     needs: build
+    # Run even if a build leg failed, so the missing assets are reported
+    # here instead of publish silently skipping; the verification step
+    # below refuses to publish an incomplete release. A cancelled
+    # workflow still skips it, and workflow_dispatch dry runs never
+    # publish (tags only).
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
+      - name: Verify all 5 release assets are present
+        shell: bash
+        run: |
+          set -uo pipefail
+          ls -lh artifacts || true
+          missing=0
+          expect() {
+            if ! compgen -G "artifacts/$2" > /dev/null; then
+              echo "::error::Missing $1 (artifacts/$2)"
+              missing=1
+            fi
+          }
+          expect "Windows x64 Setup" "Appcrate-*-x64-Setup.exe"
+          expect "macOS arm64 dmg" "Appcrate-*-arm64.dmg"
+          expect "macOS x64 dmg" "Appcrate-*-x64.dmg"
+          expect "Linux AppImage" "Appcrate-*.AppImage"
+          expect "Linux deb" "Appcrate-*.deb"
+          count=$(find artifacts -type f 2>/dev/null | wc -l)
+          if [ "$count" -ne 5 ]; then
+            echo "::error::Expected exactly 5 release assets, found $count"
+            missing=1
+          fi
+          exit $missing
       - name: Publish release (clean notes, no auto-generated sections)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" artifacts/* \
-            --title "Appcrate $GITHUB_REF_NAME" \
-            --notes-file RELEASE_NOTES.md
+          set -euo pipefail
+          # Idempotent: a rerun after a partial publish re-uploads the
+          # assets instead of failing because the release already exists.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" artifacts/* --clobber
+            gh release edit "$GITHUB_REF_NAME" \
+              --title "Appcrate $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md \
+              --latest
+          else
+            gh release create "$GITHUB_REF_NAME" artifacts/* \
+              --title "Appcrate $GITHUB_REF_NAME" \
+              --notes-file RELEASE_NOTES.md \
+              --verify-tag \
+              --latest
+          fi

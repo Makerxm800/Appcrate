@@ -104,7 +104,10 @@ test('update asset selection per platform/arch, never a wrong file', () => {
     { name: 'Appcrate-1.1.0-x86_64.AppImage', browser_download_url: 'u5' },
   ];
   assert.strictEqual(core.selectUpdateAsset(assets, 'win32', 'x64').name, 'Appcrate-1.1.0-x64-Setup.exe');
-  assert.strictEqual(core.selectUpdateAsset(assets, 'win32', 'ia32').name, 'Appcrate-1.1.0-ia32-Setup.exe');
+  // Windows ships x64 only (Electron 44+ has no ia32 build): a 32-bit or
+  // arm64 Windows install gets no asset, never the wrong installer.
+  assert.strictEqual(core.selectUpdateAsset(assets, 'win32', 'ia32'), null);
+  assert.strictEqual(core.selectUpdateAsset(assets, 'win32', 'arm64'), null);
   assert.strictEqual(core.selectUpdateAsset(assets, 'darwin', 'arm64').name, 'Appcrate-1.1.0-arm64.dmg');
   assert.strictEqual(core.selectUpdateAsset(assets, 'darwin', 'x64').name, 'Appcrate-1.1.0-x64.dmg');
   assert.strictEqual(core.selectUpdateAsset(assets, 'linux', 'x64').name, 'Appcrate-1.1.0-x86_64.AppImage');

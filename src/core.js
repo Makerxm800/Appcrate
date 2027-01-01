@@ -248,18 +248,18 @@
     const names = assets.filter((a) => a && typeof a.name === 'string' && a.browser_download_url);
     const find = (re) => names.find((a) => re.test(a.name)) || null;
     if (platform === 'win32') {
-      if (arch === 'x64') return find(/x64.*Setup\.exe$/i) || find(/Setup\.exe$/i);
-      if (arch === 'ia32') return find(/(ia32|x86).*Setup\.exe$/i);
-      if (arch === 'arm64') return find(/arm64.*Setup\.exe$/i);
+      // Windows is x64 only: Electron 44+ ships no win32-ia32 build, so a
+      // 32-bit (ia32) or arm64 install honestly gets no update asset.
+      if (arch === 'x64') return find(/x64.*Setup\.exe$/i);
       return null;
     }
     if (platform === 'darwin') {
       if (arch === 'arm64') return find(/arm64.*\.dmg$/i);
-      if (arch === 'x64') return find(/(x64|intel).*\.dmg$/i) || find(/\.dmg$/i);
+      if (arch === 'x64') return find(/(x64|intel).*\.dmg$/i);
       return null;
     }
     if (platform === 'linux') {
-      if (arch === 'x64') return find(/x86_64.*\.AppImage$/i) || find(/\.AppImage$/i);
+      if (arch === 'x64') return find(/x86_64.*\.AppImage$/i);
       if (arch === 'arm64') return find(/arm64.*\.AppImage$/i);
       return null;
     }

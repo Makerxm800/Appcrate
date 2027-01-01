@@ -59,8 +59,7 @@
       "target": [
         {
           "arch": [
-            "x64",
-            "ia32"
+            "x64"
           ],
           "target": "nsis"
         }

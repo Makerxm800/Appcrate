@@ -34,6 +34,9 @@ the same service? Install it twice; each copy stays signed in separately.
   Spotify…) need Widevine for playback, which Appcrate cannot ship. You can
   browse them, but they may refuse to play video/music.
 - Builds are unsigned for now, so Windows/macOS may show a first-run warning.
+- Downloads: Windows x64 Setup, macOS arm64 (Apple silicon) and x64 (Intel)
+  dmg, Linux x64 AppImage and deb. There is no 32-bit Windows build —
+  Electron no longer ships one.
 
 ## Run from source
 

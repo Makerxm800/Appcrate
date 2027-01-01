@@ -8,4 +8,11 @@ Appcrate 1.0.0 — turn any website into its own desktop app.
 - Dark / Light / Device themes plus optional styles; window frame follows the theme
 - Silent in-app updates from Settings
 
+Downloads:
+- Windows x64: `Appcrate-1.0.0-x64-Setup.exe`
+- macOS Apple silicon: `Appcrate-1.0.0-arm64.dmg` · macOS Intel: `Appcrate-1.0.0-x64.dmg`
+- Linux x64: `Appcrate-1.0.0-x86_64.AppImage` or `Appcrate-1.0.0-amd64.deb`
+
+There is no 32-bit Windows build — Electron no longer ships one.
+
 Note: services marked DRM in the catalog (Netflix, Disney+, Spotify…) may refuse playback because they require Widevine. Builds are unsigned, so your OS may show a first-run warning.
