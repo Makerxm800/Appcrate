@@ -22,7 +22,11 @@ the same service? Install it twice; each copy stays signed in separately.
   session, in tab mode and window mode alike
 - **YouTube plays for real** — video, fullscreen, mini player always-on-top
 - **Themes** — Dark / Light / Device, plus optional styles that repaint the
-  whole window including its frame and borders
+  whole window including its frame and borders; window controls follow the
+  theme too (native themed overlay on Windows, traffic lights on macOS)
+- **Original icons** — one icon set drawn for Appcrate, no emoji; layout
+  adapts at every window size and Settings/search/history open on top of
+  any web page
 - **Tray, notifications, badges, downloads**, find-in-page, zoom, keyboard
   shortcuts (Ctrl+T/W/Tab/1–9, Ctrl+Shift+T, Alt+arrows…)
 - **Silent updates** — check in Settings; the new version downloads, verifies
