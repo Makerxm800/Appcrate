@@ -689,7 +689,7 @@ function renderSettings() {
   const aboutLogo = el('img'); aboutLogo.src = '../../assets/icon.png';
   aboutLogo.style.cssText = 'width:54px;height:54px;border-radius:14px;margin-top:16px';
   body.appendChild(aboutLogo);
-  const about = el('p', 'hint', 'Appcrate is free and open source (MIT). Every installed app has its own isolated login session. Services marked DRM may refuse playback because they require Widevine.');
+  const about = el('p', 'hint', 'Appcrate is free and open source (MIT). Every installed app has its own isolated login session. Services marked DRM may refuse playback because they require Widevine. Appcrate Sans is Appcrate\'s own font, a modified derivative of Oxanium (SIL Open Font License 1.1).');
   body.appendChild(about);
 }
 api.on('update-progress', (p) => {

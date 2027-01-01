@@ -1,2 +1,10 @@
-/* Plus Jakarta Sans (SIL OFL 1.1) — bundled, whole-app font */
-@font-face{font-family:'Plus Jakarta Sans';src:url('fonts/plus-jakarta-sans.woff2') format('woff2');font-weight:200 800;font-display:swap}
+/* Appcrate Sans — Appcrate's own whole-app font, bundled offline.
+   Modified derivative of Oxanium (Severin Meyer / The Oxanium Project
+   Authors), SIL Open Font License 1.1 — see fonts/OFL.txt.
+   Squarish rounded-rectangle letterforms echoing app tiles: tile-square
+   dots, crossed 7, dotted 0, tabular figures. Rebuild: scripts/build-font.py */
+@font-face{font-family:'Appcrate Sans';src:url('fonts/appcrate-sans-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Appcrate Sans';src:url('fonts/appcrate-sans-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Appcrate Sans';src:url('fonts/appcrate-sans-600.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Appcrate Sans';src:url('fonts/appcrate-sans-700.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Appcrate Sans';src:url('fonts/appcrate-sans-800.woff2') format('woff2');font-weight:800;font-display:swap}

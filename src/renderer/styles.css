@@ -1,7 +1,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
-body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--text);
+body{font-family:'Appcrate Sans',system-ui,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);
   font-size:14px;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,select,textarea{font:inherit}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 input{font:inherit;color:var(--text)}
 ::-webkit-scrollbar{width:10px;height:10px}
@@ -138,7 +139,7 @@ body.reduce-motion *{transition:none!important;animation:none!important}
 .card-icon .icon-glyph{width:22px;height:22px;color:var(--muted);position:absolute}
 .card-icon img{width:30px;height:30px;border-radius:7px;position:relative;opacity:0}
 .card-icon img.loaded{opacity:1}
-.card-name{font-weight:800;font-size:15px;display:flex;align-items:center;gap:7px;min-width:0}
+.card-name{font-weight:800;font-size:14.5px;letter-spacing:-.01em;display:flex;align-items:center;gap:7px;min-width:0}
 .card-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .running-dot{width:8px;height:8px;border-radius:50%;background:#2fbf71;flex:none;
   box-shadow:0 0 0 3px rgba(47,191,113,.2)}
@@ -359,7 +360,7 @@ html[data-scheme="light"][data-style="meadow"]{
 .storage-row{display:flex;align-items:center;gap:11px;padding:9px 2px;border-bottom:1px solid var(--border)}
 .storage-row img{width:26px;height:26px;border-radius:7px}
 .storage-row .nm{flex:1;font-weight:700;font-size:13.5px}
-.storage-row .sz{color:var(--muted);font-size:12.5px;font-weight:700}
+.storage-row .sz{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px;font-weight:700}
 .storage-row .ghost-btn{height:32px;padding:0 12px;font-size:12.5px}
 
 .see-all{font-size:12.5px;font-weight:800;color:var(--accent);margin-left:8px}
@@ -369,11 +370,11 @@ html[data-scheme="light"][data-style="meadow"]{
   border:1px solid var(--border);border-radius:15px;padding:12px 15px;
   transition:border-color .15s,transform .12s}
 .rank-row:hover{border-color:var(--accent);transform:translateY(-1px)}
-.rank-num{font-size:19px;font-weight:800;color:var(--muted);width:30px;text-align:center;flex:none}
+.rank-num{font-variant-numeric:tabular-nums;font-size:19px;font-weight:800;color:var(--muted);width:30px;text-align:center;flex:none}
 .rank-row.top3 .rank-num{color:var(--accent)}
 .rank-row .card-icon{width:42px;height:42px}
 .rank-info{flex:1;min-width:0}
-.rank-info .card-name{font-size:14.5px}
+.rank-info .card-name{font-size:13.5px}
 .rank-row .card-actions .primary-btn,.rank-row .card-actions .ghost-btn{height:34px;padding:0 13px;font-size:12.5px}
 
 [hidden]{display:none!important}
