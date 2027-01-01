@@ -12,7 +12,7 @@ const catalog = require('./catalog');
 const tabLogic = require('./tabs');
 const space = require('./space');
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const REPO = 'Makerxm800/Appcrate';
 const IS_PROOF = !!process.env.APPCRATE_PROOF_DIR;
 if (process.env.APPCRATE_USER_DATA) app.setPath('userData', process.env.APPCRATE_USER_DATA);
@@ -72,6 +72,21 @@ const FRAME_BG = {
   light: { graphite: '#f4f5f7', crimson: '#fdf3f4', ocean: '#eef5fa', violet: '#f4f1fb', sunset: '#fdf4ee', forest: '#eff6f0', ice: '#eef6fa', rose: '#fdf1f5', amber: '#fdf6ea', meadow: '#f2f7ee' },
 };
 function frameBg() { return FRAME_BG[scheme()][state.settings.style] || FRAME_BG.dark.graphite; }
+function applyFrameTheme() {
+  for (const W of windows.values()) {
+    if (!W.win || W.win.isDestroyed()) continue;
+    W.win.setBackgroundColor(frameBg());
+    if (process.platform === 'win32' && typeof W.win.setTitleBarOverlay === 'function') {
+      try {
+        W.win.setTitleBarOverlay({
+          color: frameBg(),
+          symbolColor: scheme() === 'light' ? '#17203a' : '#f2f5fb',
+          height: 46,
+        });
+      } catch { /* overlay unsupported on this build */ }
+    }
+  }
+}
 
 function chromeUrl(isMain) {
   return 'file://' + path.join(__dirname, 'renderer', 'index.html') + (isMain ? '?main=1' : '?main=0');
@@ -82,8 +97,19 @@ function createWindow({ isMain = false, bounds = null } = {}) {
     width: (bounds && bounds.width) || (isMain ? 1180 : 1100),
     height: (bounds && bounds.height) || (isMain ? 760 : 720),
     x: bounds && bounds.x, y: bounds && bounds.y,
-    minWidth: 720, minHeight: 480,
-    frame: false,
+    minWidth: 480, minHeight: 380,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: frameBg(),
+            symbolColor: scheme() === 'light' ? '#17203a' : '#f2f5fb',
+            height: 46,
+          },
+        }
+      : process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 15 } }
+        : { frame: false }),
     show: false,
     backgroundColor: frameBg(), // no white flash; frame follows theme
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
@@ -96,13 +122,17 @@ function createWindow({ isMain = false, bounds = null } = {}) {
   const W = {
     id: win.id, win, isMain, tabs: [], activeId: isMain ? 'home' : null,
     splitId: null, splitRatio: 0.5, groups: [], closedStack: [],
-    contentBounds: { x: 0, y: 92, width: 1180, height: 668 }, fullscreenTabId: null,
+    contentBounds: { x: 0, y: 92, width: 1180, height: 668 }, fullscreenTabId: null, overlayOpen: false,
   };
   windows.set(win.id, W);
   if (isMain) mainWinId = win.id;
   win.loadURL(chromeUrl(isMain));
   win.once('ready-to-show', () => win.show());
   win.on('resize', () => layoutViews(W));
+  win.on('maximize', () => { layoutViews(W); pushWindowState(W); });
+  win.on('unmaximize', () => { layoutViews(W); pushWindowState(W); });
+  win.on('enter-full-screen', () => { layoutViews(W); pushWindowState(W); });
+  win.on('leave-full-screen', () => { layoutViews(W); pushWindowState(W); });
   win.on('move', saveState);
   win.on('close', (e) => {
     if (W.isMain && state.settings.minimizeToTray && !quitting) {
@@ -206,19 +236,28 @@ function attachView(W, tab) {
 
   wc.on('page-title-updated', (e, title) => {
     tab.title = title; tab.badge = core.parseBadgeCount(title);
-    updateBadge(); pushWindowState(W);
+    // The real title arrives after navigation: patch history so search
+    // finds the page by what it is actually called.
+    state.history = core.updateHistoryTitle(state.history, tab.url, title, tab.favicon);
+    updateBadge(); pushWindowState(W); scheduleThumbnail(tab, 1200);
   });
   wc.on('page-favicon-updated', (e, favicons) => {
     if (favicons && favicons[0]) { tab.favicon = favicons[0]; pushWindowState(W); }
   });
   wc.on('did-start-loading', () => { tab.loading = true; pushWindowState(W); });
-  wc.on('did-stop-loading', () => { tab.loading = false; pushWindowState(W); });
+  wc.on('did-stop-loading', () => { tab.loading = false; pushWindowState(W); scheduleThumbnail(tab, 800); });
   const onNav = (e, navUrl) => {
-    tab.url = navUrl; recordHistory(navUrl, tab.title); pushWindowState(W); saveState();
+    const urlChanged = tab.url !== navUrl;
+    tab.url = navUrl;
+    if (urlChanged && tab.thumbnailUrl !== navUrl) { /* old thumb now stale: preview falls back honestly */ }
+    const inst = installedById(tab.instanceId);
+    recordHistory(navUrl, tab.title, tab);
+    if (inst) tab.appName = inst.name;
+    pushWindowState(W); saveState();
   };
   wc.on('did-navigate', onNav);
   wc.on('did-navigate-in-page', (e, navUrl, isMainFrame) => { if (isMainFrame) onNav(e, navUrl); });
-  wc.on('media-started-playing', () => { tab.audible = true; pushWindowState(W); });
+  wc.on('media-started-playing', () => { tab.audible = true; pushWindowState(W); scheduleThumbnail(tab, 1500); });
   wc.on('media-paused', () => { tab.audible = false; pushWindowState(W); });
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (!/^https?:\/\//.test(url)) { shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }
@@ -249,13 +288,33 @@ function sleepTab(W, tab) {
     layoutViews(W); pushWindowState(W);
   });
 }
-async function captureThumbnail(tab) {
-  if (!tab.view) return;
+async function captureThumbnail(tab, { force = false } = {}) {
+  if (!tab.view || tab.sleeping) return;
+  const W = windows.get(tab.winId);
+  // Only a painted, visible, finished-loading page makes an honest
+  // thumbnail. Capturing a hidden or still-loading view is how the old
+  // preview ended up showing a black loading skeleton forever.
+  const visible = W && !W.overlayOpen
+    && (W.activeId === tab.id || W.splitId === tab.id) && W.activeId !== 'home';
+  if (!force && (!visible || tab.loading)) return;
+  const urlAtCapture = tab.url;
   try {
     const img = await tab.view.webContents.capturePage();
-    const small = img.resize({ width: 320 });
-    tab.thumbnail = 'data:image/png;base64,' + small.toPNG().toString('base64');
+    const size = img.getSize();
+    if (!size.width || !size.height) return;
+    const small = img.resize({ width: 384 });
+    const png = small.toPNG();
+    if (png.length < 1200) return; // blank frame: keep the honest fallback
+    if (tab.url !== urlAtCapture) return; // navigated mid-capture: stale
+    tab.thumbnail = 'data:image/png;base64,' + png.toString('base64');
+    tab.thumbnailUrl = urlAtCapture;
+    tab.thumbnailAt = Date.now();
   } catch { /* view not painted yet */ }
+}
+const thumbTimers = new Map();
+function scheduleThumbnail(tab, delay = 900) {
+  clearTimeout(thumbTimers.get(tab.id));
+  thumbTimers.set(tab.id, setTimeout(() => captureThumbnail(tab), delay));
 }
 
 function activateTab(W, tabId) {
@@ -298,8 +357,24 @@ function destroyTab(tab, { recordClosed = true } = {}) {
 function layoutViews(W) {
   if (!W.win || W.win.isDestroyed()) return;
   const [winW, winH] = W.win.getContentSize();
-  let b = W.contentBounds;
+  let b = { ...W.contentBounds };
+  // Clamp to the real window so a stale renderer rect during a resize
+  // can never paint a view over the tab bar or off the edge.
+  b.x = Math.min(Math.max(0, b.x), winW); b.y = Math.min(Math.max(0, b.y), winH);
+  b.width = Math.max(0, Math.min(b.width, winW - b.x));
+  b.height = Math.max(0, Math.min(b.height, winH - b.y));
   if (W.fullscreenTabId) b = { x: 0, y: 0, width: winW, height: winH };
+  if (W.overlayOpen && !W.fullscreenTabId) {
+    // A chrome surface (Settings, palette, history, menu, preview) is
+    // open. Native views always paint above the chrome DOM, so they
+    // hide and the renderer shows a freeze-frame of the page instead:
+    // the surface is fully visible and clickable over any site.
+    for (const id of W.tabs) {
+      const tab = tabs.get(id);
+      if (tab && tab.view) tab.view.setVisible(false);
+    }
+    return;
+  }
   const visible = new Set();
   const place = (tabId, bounds) => {
     const tab = tabs.get(tabId);
@@ -322,6 +397,8 @@ function layoutViews(W) {
 function windowState(W) {
   return {
     winId: W.id, isMain: W.isMain, activeId: W.activeId, splitId: W.splitId,
+    isMaximized: !!(W.win && !W.win.isDestroyed() && W.win.isMaximized()),
+    isFullScreen: !!(W.win && !W.win.isDestroyed() && W.win.isFullScreen()),
     splitRatio: W.splitRatio, groups: W.groups,
     tabs: W.tabs.map((id) => tabs.get(id)).filter(Boolean).map((t) => ({
       id: t.id, instanceId: t.instanceId, url: t.url, title: t.title,
@@ -353,10 +430,14 @@ function updateBadge() {
   try { app.setBadgeCount(total); } catch { /* unsupported platform */ }
   if (tray) tray.setToolTip(total ? `Appcrate · ${total} unread` : 'Appcrate');
 }
-function recordHistory(url, title) {
-  if (!/^https?:\/\//.test(url)) return;
-  state.history = [{ url, title: title || url, at: Date.now() },
-    ...state.history.filter((h) => h.url !== url)].slice(0, 500);
+function recordHistory(url, title, tab) {
+  const inst = tab && installedById(tab.instanceId);
+  state.history = core.recordHistoryEntry(state.history, {
+    url, title: title || url, at: Date.now(),
+    instanceId: tab ? tab.instanceId : null,
+    appName: inst ? inst.name : '',
+    favicon: tab ? tab.favicon : '',
+  });
 }
 
 function serializeAllWindows() {
@@ -378,7 +459,15 @@ function handleShortcut(W, tab, event, input) {
   if (mod && key === 't' && input.shift) { eat(); reopenClosed(W); }
   else if (mod && key === 't') { eat(); send('palette'); }
   else if (mod && key === 'k') { eat(); send('palette'); }
-  else if (mod && key === 'w') { eat(); if (W.activeId !== 'home' && tabs.has(W.activeId)) destroyTab(tabs.get(W.activeId)); }
+  else if (mod && key === 'l') { eat(); send('palette'); }
+  else if (mod && key === 'h') { eat(); send('history'); }
+  else if (mod && (key === 'pageup' || key === 'pagedown')) {
+    eat();
+    const list = W.tabs.map((id) => tabs.get(id)).filter(Boolean);
+    const next = tabLogic.cycleTab(list, W.activeId, key === 'pageup' ? -1 : 1);
+    if (next) activateTab(W, next);
+  }
+  else if (mod && key === 'w') { eat(); if (W.activeId !== 'home' && tabs.has(W.activeId)) send('close-active-tab'); }
   else if (mod && key === 'tab') {
     eat();
     const list = W.tabs.map((id) => tabs.get(id)).filter(Boolean);
@@ -425,10 +514,29 @@ function zoomTab(W, tabId, delta, reset = false) {
 
 function showPageContextMenu(W, tab, params) {
   const items = [];
+  const clipboard = require('electron').clipboard;
+  if (params.selectionText && params.selectionText.trim()) {
+    const sel = params.selectionText.trim().slice(0, 200);
+    items.push(
+      { label: 'Copy', accelerator: 'CmdOrCtrl+C', click: () => clipboard.writeText(params.selectionText) },
+      { label: 'Search for “' + sel.slice(0, 40) + '” in a new tab',
+        click: () => createTab(W, { instanceId: tab.instanceId,
+          url: 'https://www.google.com/search?q=' + encodeURIComponent(sel), groupId: tab.groupId }) },
+      { type: 'separator' },
+    );
+  }
   if (params.linkURL) {
     items.push(
       { label: 'Open link in new tab', click: () => createTab(W, { instanceId: tab.instanceId, url: params.linkURL, groupId: tab.groupId }) },
       { label: 'Open link in browser', click: () => shell.openExternal(params.linkURL) },
+      { label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) },
+      { type: 'separator' },
+    );
+  }
+  if (params.srcURL && params.mediaType === 'image') {
+    items.push(
+      { label: 'Open image in new tab', click: () => createTab(W, { instanceId: tab.instanceId, url: params.srcURL, groupId: tab.groupId }) },
+      { label: 'Copy image address', click: () => clipboard.writeText(params.srcURL) },
       { type: 'separator' },
     );
   }
@@ -437,7 +545,9 @@ function showPageContextMenu(W, tab, params) {
     { label: 'Forward', enabled: tab.view.webContents.navigationHistory.canGoForward(), click: () => navTab(W, tab.id, 'forward') },
     { label: 'Reload', click: () => reloadTab(W, tab.id) },
     { type: 'separator' },
-    { label: 'Copy page address', click: () => require('electron').clipboard.writeText(tab.url) },
+    { label: 'Copy page address', click: () => clipboard.writeText(tab.url) },
+    { label: 'Search tabs, apps and history', accelerator: 'CmdOrCtrl+K', click: () => sendPalette(W) },
+    { label: 'History', accelerator: 'CmdOrCtrl+H', click: () => W.win.webContents.send('shortcut', 'history') },
     { label: 'Open page in browser', click: () => shell.openExternal(tab.url) },
   );
   Menu.buildFromTemplate(items).popup({ window: W.win });
@@ -653,7 +763,7 @@ function openApp(instanceId, modeOverride = null, fromWinId = null) {
   }
   const W = createWindow({ isMain: false, bounds: inst.bounds });
   if (inst.alwaysOnTop || inst.mini) W.win.setAlwaysOnTop(true);
-  if (inst.mini) W.win.setSize(420, 300);
+  if (inst.mini) W.win.setSize(480, 320);
   const tab = createTab(W, { instanceId, url: inst.url });
   W.win.on('close', () => { inst.bounds = W.win.getBounds(); saveState(); });
   return { ok: true, tabId: tab.id, winId: W.id };
@@ -787,7 +897,7 @@ ipcMain.on('content-bounds', (e, bounds) => {
 ipcMain.handle('set-settings', (e, patch) => {
   state.settings = core.migrateSettings({ ...state.settings, ...patch });
   nativeTheme.themeSource = state.settings.mode === 'device' ? 'system' : state.settings.mode;
-  for (const W of windows.values()) W.win.setBackgroundColor(frameBg());
+  applyFrameTheme();
   applyLaunchOnStartup();
   saveState(); pushAppState();
   return state.settings;
@@ -827,7 +937,7 @@ ipcMain.handle('update-instance', (e, { instanceId, patch }) => {
       const W = windows.get(t.winId);
       if (W && W.tabs.length === 1) {
         W.win.setAlwaysOnTop(!!(inst.alwaysOnTop || inst.mini));
-        if (inst.mini) W.win.setSize(420, 300);
+        if (inst.mini) W.win.setSize(480, 320);
       }
     }
   }
@@ -861,6 +971,7 @@ ipcMain.handle('duplicate-account', (e, instanceId) => {
   return installApp({ catalogId: inst.catalogId, name: inst.name + ' (2nd account)', url: inst.url, icon: inst.icon });
 });
 
+function sendPalette(W) { if (W && !W.win.isDestroyed()) W.win.webContents.send('shortcut', 'palette'); }
 // tabs
 ipcMain.on('tab-activate', (e, tabId) => { const W = winOf(e); if (W) { if (tabId === 'home') { W.activeId = 'home'; layoutViews(W); pushWindowState(W); } else activateTab(W, tabId); } });
 ipcMain.on('tab-close', (e, tabId) => { const t = tabs.get(tabId); if (t) destroyTab(t); });
@@ -904,7 +1015,21 @@ ipcMain.on('tab-action', (e, { action, tabId, value }) => {
       for (const t of list()) if (!keep.has(t.id)) destroyTab(t);
       break;
     }
-    case 'sleep': if (tab && W.activeId !== tabId) sleepTab(W, tab); break;
+    case 'sleep': {
+      if (tab) {
+        if (W.activeId === tabId) {
+          const rest = list().filter((t) => t.id !== tabId && !t.sleeping);
+          if (rest.length) activateTab(W, rest[rest.length - 1].id);
+          else if (W.isMain) { W.activeId = 'home'; }
+        }
+        if (W.splitId === tabId) W.splitId = null;
+        sleepTab(W, tab);
+      }
+      break;
+    }
+    case 'copy-url': if (tab) require('electron').clipboard.writeText(tab.url); break;
+    case 'open-browser': if (tab) shell.openExternal(tab.url); break;
+    case 'new-tab': sendPalette(W); break;
     case 'split':
       W.splitId = W.splitId === tabId ? null : tabId;
       if (W.splitId && tab && tab.sleeping) wakeTab(W, tab);
@@ -964,10 +1089,57 @@ ipcMain.on('tab-action', (e, { action, tabId, value }) => {
 ipcMain.handle('tab-thumbnail', async (e, tabId) => {
   const tab = tabs.get(tabId);
   if (!tab) return null;
-  if (!tab.sleeping && tab.view && windows.get(tab.winId) && windows.get(tab.winId).activeId === tabId) {
+  const W = windows.get(tab.winId);
+  if (!tab.sleeping && tab.view && W && (W.activeId === tabId || W.splitId === tabId)) {
     await captureThumbnail(tab);
   }
-  return tab.thumbnail;
+  const inst = installedById(tab.instanceId);
+  return {
+    // Never hand back a stale skeleton: only a capture of this exact URL.
+    thumbnail: core.thumbnailIsFresh(tab) ? tab.thumbnail : null,
+    title: tab.title, url: tab.url, favicon: tab.favicon,
+    sleeping: tab.sleeping, audible: tab.audible, muted: tab.muted,
+    loading: tab.loading, appName: inst ? inst.name : '',
+  };
+});
+// Freeze-frame + overlay visibility: the renderer asks for a still of the
+// visible page(s), then tells us a chrome surface is open so native views
+// hide underneath it instead of painting over Settings/search/menus.
+ipcMain.handle('freeze-frame', async (e) => {
+  const W = winOf(e);
+  if (!W || W.activeId === 'home') return [];
+  const frames = [];
+  for (const id of [W.activeId, W.splitId]) {
+    const tab = id && tabs.get(id);
+    if (!tab || !tab.view || tab.sleeping) continue;
+    try {
+      const img = await tab.view.webContents.capturePage();
+      const bounds = tab.view.getBounds();
+      frames.push({
+        dataUrl: 'data:image/jpeg;base64,' + img.resize({ width: Math.min(1100, bounds.width) }).toJPEG(74).toString('base64'),
+        x: bounds.x - W.contentBounds.x, y: bounds.y - W.contentBounds.y,
+        width: bounds.width, height: bounds.height,
+      });
+    } catch { /* unpainted view: plain backdrop is honest */ }
+  }
+  return frames;
+});
+ipcMain.on('chrome-overlay', (e, open) => {
+  const W = winOf(e); if (!W) return;
+  W.overlayOpen = !!open;
+  layoutViews(W);
+  if (open) { try { W.win.webContents.focus(); } catch { /* noop */ } }
+  else {
+    const tab = tabs.get(W.activeId);
+    if (tab && tab.view && !tab.sleeping) {
+      try { tab.view.webContents.focus(); } catch { /* noop */ }
+      scheduleThumbnail(tab, 600);
+    }
+  }
+});
+ipcMain.handle('copy-text', (e, text) => {
+  require('electron').clipboard.writeText(String(text || ''));
+  return { ok: true };
 });
 ipcMain.on('split-ratio', (e, ratio) => {
   const W = winOf(e); if (!W) return;
@@ -993,37 +1165,79 @@ ipcMain.on('find', (e, { text, forward = true, findNext = false }) => {
   tab.view.webContents.findInPage(text, { forward, findNext });
 });
 ipcMain.handle('palette-search', (e, query) => {
-  const q = (query || '').toLowerCase();
+  const q = query || '';
   const openTabs = [...tabs.values()]
-    .filter((t) => !q || t.title.toLowerCase().includes(q) || t.url.toLowerCase().includes(q))
+    .filter((t) => {
+      const inst = installedById(t.instanceId);
+      return core.paletteMatches(q, [t.title, t.url, inst && inst.name]);
+    })
     .slice(0, 8)
-    .map((t) => ({ kind: 'tab', tabId: t.id, winId: t.winId, title: t.title, url: t.url, favicon: t.favicon }));
-  const apps = catalog.APPS
-    .filter((a) => !q || a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
-    .slice(0, 8)
-    .map((a) => ({ kind: 'catalog', catalogId: a.id, title: a.name, url: a.url, favicon: core.bundledCatalogIcon(a.id), category: a.category }));
-  const history = state.history
-    .filter((h) => !q || h.title.toLowerCase().includes(q) || h.url.toLowerCase().includes(q))
+    .map((t) => {
+      const inst = installedById(t.instanceId);
+      return { kind: 'tab', tabId: t.id, winId: t.winId, title: t.title, url: t.url,
+        favicon: t.favicon, appName: inst ? inst.name : '', sleeping: t.sleeping };
+    });
+  const installed = state.installed
+    .filter((a) => core.paletteMatches(q, [a.name, a.url]))
     .slice(0, 6)
-    .map((h) => ({ kind: 'history', title: h.title, url: h.url, favicon: core.faviconUrl(h.url) }));
-  return { openTabs, apps, history };
+    .map((a) => ({ kind: 'installed', instanceId: a.instanceId, title: a.name, url: a.url,
+      favicon: displayIcon(a) }));
+  const installedCatalogIds = new Set(state.installed.map((a) => a.catalogId).filter(Boolean));
+  const apps = catalog.APPS
+    .filter((a) => !installedCatalogIds.has(a.id)
+      && core.paletteMatches(q, [a.name, a.category, a.description, a.url]))
+    .slice(0, 8)
+    .map((a) => ({ kind: 'catalog', catalogId: a.id, title: a.name, url: a.url,
+      favicon: core.bundledCatalogIcon(a.id), category: a.category }));
+  const history = core.searchHistory(state.history, q, 8)
+    .map((h) => ({ kind: 'history', title: h.title, url: h.url, instanceId: h.instanceId,
+      appName: h.appName || '', at: h.at,
+      favicon: h.favicon || core.faviconUrl(h.url) }));
+  return { openTabs, installed, apps, history };
 });
+function openHistoryEntry(W, item) {
+  // Reopen in the app it came from, so its isolated login is restored.
+  if (item.instanceId && installedById(item.instanceId)) {
+    createTab(W, { instanceId: item.instanceId, url: item.url });
+    return { ok: true };
+  }
+  const tab = tabs.get(W.activeId);
+  if (tab && tab.view) { tab.view.webContents.loadURL(item.url); return { ok: true }; }
+  // From the library with no owning app left: add it as a custom app
+  // rather than silently doing nothing (the old history click bug).
+  const res = installApp({ name: core.prettyNameFromUrl(item.url), url: item.url, icon: core.faviconUrl(item.url) });
+  if (res.ok) {
+    createTab(W, { instanceId: res.instance.instanceId, url: item.url });
+    W.win.webContents.send('toast', res.instance.name + ' added to My Apps and opened.');
+    return { ok: true };
+  }
+  return res;
+}
 ipcMain.on('palette-open', (e, item) => {
-  const W = winOf(e); if (!W) return;
+  const W = winOf(e); if (!W || !item) return;
   if (item.kind === 'tab') {
     const TW = windows.get(item.winId);
     if (TW) { activateTab(TW, item.tabId); TW.win.show(); TW.win.focus(); }
+  } else if (item.kind === 'installed') {
+    createTab(W, { instanceId: item.instanceId, url: item.url });
   } else if (item.kind === 'catalog') {
     let inst = state.installed.find((a) => a.catalogId === item.catalogId);
     if (!inst) {
       const entry = catalog.APPS.find((a) => a.id === item.catalogId);
-      inst = installApp({ catalogId: entry.id, name: entry.name, url: entry.url, icon: bundledIconData(entry.id) || core.faviconUrl(entry.url) }).instance;
+      inst = installApp({ catalogId: entry.id, name: entry.name, url: entry.url,
+        icon: bundledIconData(entry.id) || core.faviconUrl(entry.url) }).instance;
+      W.win.webContents.send('toast', entry.name + ' added to My Apps and opened.');
     }
     createTab(W, { instanceId: inst.instanceId, url: inst.url });
   } else if (item.kind === 'history') {
-    const tab = tabs.get(W.activeId);
-    if (tab && tab.view) tab.view.webContents.loadURL(item.url);
+    openHistoryEntry(W, item);
   }
+});
+ipcMain.handle('history-list', (e, query) => core.searchHistory(state.history, query || '', 120)
+  .map((h) => ({ ...h, favicon: h.favicon || core.faviconUrl(h.url) })));
+ipcMain.handle('history-clear', () => { state.history = []; saveState(); return { ok: true }; });
+ipcMain.on('history-open', (e, item) => {
+  const W = winOf(e); if (W && item) openHistoryEntry(W, item);
 });
 ipcMain.on('window-control', (e, action) => {
   const W = winOf(e); if (!W) return;
@@ -1089,6 +1303,13 @@ async function trimCaches() {
     } catch { /* session not created yet */ }
   }
 }
+setInterval(() => {
+  // Keep the active tab's preview thumbnail real and current.
+  for (const W of windows.values()) {
+    const tab = tabs.get(W.activeId);
+    if (tab && !W.overlayOpen) captureThumbnail(tab);
+  }
+}, 5000);
 setInterval(() => {
   trimCaches();
   if (!state.settings.sleepTabs) return;
@@ -1224,7 +1445,7 @@ app.on('second-instance', (e, argv) => {
   if (W) { W.win.show(); W.win.focus(); }
 });
 nativeTheme.on('updated', () => {
-  for (const W of windows.values()) W.win.setBackgroundColor(frameBg());
+  applyFrameTheme();
   pushAppState();
 });
 
@@ -1263,11 +1484,11 @@ app.whenReady().then(() => {
   if (IS_PROOF) {
     require('./proof').run({
       app, windows, tabs, state, createWindow, createTab, activateTab,
-      installApp, downloadApp, createShortcut, openApp, pushAppState, saveState,
+      installApp, downloadApp, createShortcut, openApp, pushAppState, saveState, layoutViews, captureThumbnail, recordHistory, destroyTab,
       setSettings: (patch) => {
         state.settings = core.migrateSettings({ ...state.settings, ...patch });
         nativeTheme.themeSource = state.settings.mode === 'device' ? 'system' : state.settings.mode;
-        for (const W of windows.values()) W.win.setBackgroundColor(frameBg());
+        applyFrameTheme();
         pushAppState();
       },
       get mainWinId() { return mainWinId; },

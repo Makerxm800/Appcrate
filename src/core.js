@@ -303,7 +303,7 @@
 <key>CFBundleName</key><string>${esc(name)}</string>
 <key>CFBundleDisplayName</key><string>${esc(name)}</string>
 <key>CFBundleIdentifier</key><string>${esc(bundleId)}</string>
-<key>CFBundleVersion</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>1.0.1</string>
 <key>CFBundleExecutable</key><string>launch</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -386,7 +386,85 @@
       || a.description.toLowerCase().includes(q) || a.url.toLowerCase().includes(q));
   }
 
+
+  // ---- transient surfaces: keep menus/previews/dialogs inside window --
+  // Pure geometry so renderer, main and tests agree. A surface is clamped
+  // to the viewport with a margin; if it would overflow the bottom it
+  // flips above the anchor when that fits better.
+  function clampSurface(x, y, width, height, viewportW, viewportH, margin = 8) {
+    const w = Math.min(width, Math.max(0, viewportW - margin * 2));
+    const h = Math.min(height, Math.max(0, viewportH - margin * 2));
+    let left = Math.round(Math.min(Math.max(x, margin), Math.max(margin, viewportW - w - margin)));
+    let top = Math.round(Math.min(Math.max(y, margin), Math.max(margin, viewportH - h - margin)));
+    return { left, top, width: w, height: h };
+  }
+  function previewPosition(anchor, width, height, viewportW, viewportH, side = false) {
+    // Below a top tab, right of a side tab; always fully on screen.
+    const x = side ? anchor.right + 10 : anchor.left + anchor.width / 2 - width / 2;
+    const y = side ? anchor.top : anchor.bottom + 10;
+    return clampSurface(x, y, width, height, viewportW, viewportH, 8);
+  }
+  // Freeze-frame refcount: several transient surfaces (settings over a
+  // menu, palette over preview...) share one freeze of the native views;
+  // views only come back when the last surface closes.
+  function createSurfaceStack() {
+    const owners = new Set();
+    return {
+      acquire(owner) { const was = owners.size; owners.add(owner); return was === 0; },
+      release(owner) { owners.delete(owner); return owners.size === 0; },
+      clear() { const had = owners.size > 0; owners.clear(); return had; },
+      get size() { return owners.size; },
+      has(owner) { return owners.has(owner); },
+    };
+  }
+
+  // ---- history ---------------------------------------------------------
+  // Entries carry the app instance they belong to so reopening restores
+  // the right isolated login. Title updates patch the matching entry
+  // (navigation fires before the real page title arrives).
+  function recordHistoryEntry(history, entry, cap = 500) {
+    if (!entry || !/^https?:\/\//.test(entry.url || '')) return Array.isArray(history) ? history : [];
+    const clean = {
+      url: entry.url,
+      title: (entry.title || entry.url).slice(0, 300),
+      at: entry.at || Date.now(),
+      instanceId: entry.instanceId || null,
+      appName: entry.appName || '',
+      favicon: entry.favicon || '',
+    };
+    const rest = (Array.isArray(history) ? history : []).filter((h) => h && h.url !== clean.url);
+    return [clean, ...rest].slice(0, cap);
+  }
+  function updateHistoryTitle(history, url, title, favicon) {
+    if (!Array.isArray(history) || !title) return history;
+    return history.map((h) => (h.url === url
+      ? { ...h, title: String(title).slice(0, 300), favicon: favicon || h.favicon || '' }
+      : h));
+  }
+  function searchHistory(history, query, limit = 30) {
+    const q = String(query || '').trim().toLowerCase();
+    return (Array.isArray(history) ? history : [])
+      .filter((h) => h && /^https?:\/\//.test(h.url)
+        && (!q || (h.title || '').toLowerCase().includes(q) || h.url.toLowerCase().includes(q)
+          || (h.appName || '').toLowerCase().includes(q)))
+      .slice(0, limit);
+  }
+  // Palette matching: every word must hit title/url/app/category, so
+  // "you tube" and "gmail mail" both make sense.
+  function paletteMatches(query, fields) {
+    const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const hay = fields.filter(Boolean).join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  }
+  // A thumbnail is only honest for the exact URL it was captured on.
+  function thumbnailIsFresh(tab) {
+    return !!(tab && tab.thumbnail && tab.thumbnailUrl && tab.thumbnailUrl === tab.url);
+  }
+
   return {
+    clampSurface, previewPosition, createSurfaceStack, recordHistoryEntry,
+    updateHistoryTitle, searchHistory, paletteMatches, thumbnailIsFresh,
     MODES, STYLES, emptyUsage, sanitizeUsage, recordUsage, popularForYou, searchCatalog, INSTALL_STATES, installTransition, canDownload,
     linuxDesktopEntry, macInfoPlist, parseAppArg, DEFAULT_SETTINGS, migrateSettings, selectMode, selectStyle,
     resolveScheme, normalizeCustomUrl, domainOf, faviconUrl, originFaviconUrl,

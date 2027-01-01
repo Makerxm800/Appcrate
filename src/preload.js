@@ -15,6 +15,10 @@ contextBridge.exposeInMainWorld('appcrate', {
   duplicateAccount: (instanceId) => ipcRenderer.invoke('duplicate-account', instanceId),
   tabThumbnail: (tabId) => ipcRenderer.invoke('tab-thumbnail', tabId),
   paletteSearch: (q) => ipcRenderer.invoke('palette-search', q),
+  freezeFrame: () => ipcRenderer.invoke('freeze-frame'),
+  historyList: (q) => ipcRenderer.invoke('history-list', q),
+  historyClear: () => ipcRenderer.invoke('history-clear'),
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
   chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
   updateCheck: () => ipcRenderer.invoke('update-check'),
   updateInstall: () => ipcRenderer.invoke('update-install'),
@@ -24,11 +28,11 @@ contextBridge.exposeInMainWorld('appcrate', {
   resetUsage: () => ipcRenderer.invoke('reset-usage'),
   send: (channel, payload) => {
     const allowed = ['content-bounds', 'tab-activate', 'tab-close', 'tab-reorder',
-      'tab-action', 'split-ratio', 'nav', 'find', 'palette-open', 'window-control', 'open-external', 'usage-search'];
+      'tab-action', 'split-ratio', 'nav', 'find', 'palette-open', 'window-control', 'open-external', 'usage-search', 'chrome-overlay', 'history-open'];
     if (allowed.includes(channel)) ipcRenderer.send(channel, payload);
   },
   on: (channel, fn) => {
-    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress'];
+    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress', 'toast'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (e, payload) => fn(payload));
   },
 });

@@ -36,6 +36,9 @@ async function run(ctx) {
       if (!tab || !tab.view) continue;
       const bounds = tab.view.getBounds();
       const visible = tab.view.getVisible && tab.view.getVisible();
+      // Overlay open: chrome shows a freeze-frame; pasting the live view
+      // over it would fake the exact bug v1.0.1 fixes.
+      if (W.overlayOpen) continue;
       if (!visible && id !== W.activeId && id !== W.splitId) continue;
       try {
         const img = await tab.view.webContents.capturePage();
@@ -49,9 +52,49 @@ async function run(ctx) {
     console.log('PROOF SHOT', name);
   }
   const chromeJS = (code) => mainW().win.webContents.executeJavaScript(code);
+  const moveMouse = (x, y) => {
+    try {
+      require('child_process').execFileSync('xdotool',
+        ['mousemove', '--sync', String(Math.round(x)), String(Math.round(y))], { timeout: 3000 });
+    } catch {
+      mainW().win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) });
+    }
+  };
+  if (process.env.APPCRATE_PROOF_QUICK) {
+    const W0 = mainW();
+    W0.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+    await waitFor('catalog', () => chromeJS(`document.querySelectorAll('#catalog-grid .card').length>10`));
+    await chromeJS(`window.__debugPreview=true`);
+    W0.win.webContents.on('console-message', (e, level, msg) => console.log('CHROME:', msg));
+    const a = ctx.installApp({ name:'Wikipedia', url:'https://en.wikipedia.org/wiki/Cat', icon:'' }).instance;
+    const b = ctx.installApp({ name:'Example', url:'https://example.com/', icon:'' }).instance;
+    const t1 = ctx.tabs.get(ctx.openApp(a.instanceId,'tab',W0.id).tabId);
+    await waitFor('wiki loaded', async () => t1.view && !t1.loading && t1.title.length>3);
+    await sleep(2500);
+    const t2 = ctx.tabs.get(ctx.openApp(b.instanceId,'tab',W0.id).tabId);
+    await waitFor('example loaded', async () => t2.view && !t2.loading);
+    await sleep(1500);
+    const rect = await chromeJS(`(() => { const t=[...document.querySelectorAll('#tabstrip .tab')].find(n=>/wikipedia|cat/i.test(n.textContent));
+      const r=t.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,text:t.textContent}; })()`);
+    console.log('QUICK rect', rect);
+    for (let i=0;i<10;i++) {
+      moveMouse(rect.x + i, rect.y);
+      await sleep(500);
+      console.log('QUICK sample', i, await chromeJS(`(() => { const p=document.querySelector('#tab-preview');
+        const t=[...document.querySelectorAll('#tabstrip .tab')].find(n=>/wikipedia|cat/i.test(n.textContent));
+        return {hidden:p.hidden,cls:p.className,hover:t.matches(':hover'),
+          img:(p.querySelector('#tab-preview-media > img').getAttribute('src')||'').slice(0,30)}; })()`));
+    }
+    await shot('quick-preview');
+    fs.writeFileSync(path.join(outDir,'manifest.json'), JSON.stringify(manifest,null,2));
+    console.log('QUICK DONE');
+    ctx.app.exit(0);
+    return;
+  }
 
   // Window placement for clean captures / screen recording.
   const W = mainW();
+  ctx.setSettings({ mode: 'dark', style: 'violet' });
   W.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
   await waitFor('catalog rendered', () =>
     chromeJS(`document.querySelectorAll('#catalog-grid .card').length > 10`));
@@ -104,6 +147,51 @@ async function run(ctx) {
   await chromeJS(`document.querySelector('#home').scrollTo(0,0)`);
   await sleep(500);
   await shot('03-my-apps-installed');
+
+  // --- v1.0.1 responsive layout: small / medium / large, names intact ---
+  const layoutCheck = () => chromeJS(`(() => {
+    const names=[...document.querySelectorAll('#popular-list .rank-info .card-name span, #foryou-list .rank-info .card-name span')];
+    const truncated=names.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.textContent);
+    let overlap=0;
+    for (const row of document.querySelectorAll('.rank-row')) {
+      const cat=row.querySelector('.card-cat'); const act=row.querySelector('.card-actions');
+      if (!cat||!act) continue;
+      const a=cat.getBoundingClientRect(), b=act.getBoundingClientRect();
+      if (a.left<b.right-1 && b.left<a.right-1 && a.top<b.bottom-1 && b.top<a.bottom-1) overlap++;
+    }
+    const wc=[...document.querySelectorAll('.wc')].map(b=>{const r=b.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];});
+    return { truncated, overlap, wc,
+      hOverflow: document.documentElement.scrollWidth>innerWidth+1,
+      vw: innerWidth, vh: innerHeight,
+      rankedCols: getComputedStyle(document.querySelector('#popular-list')).gridTemplateColumns.split(' ').length };
+  })()`);
+  checks.layout = {};
+  for (const [name, w, h] of [['16-explore-small', 760, 560], ['17-explore-medium', 1024, 700], ['18-explore-large', 1440, 900]]) {
+    W.win.setBounds({ x: 0, y: 0, width: w, height: h });
+    await sleep(900);
+    await chromeJS(`document.querySelector('#home').scrollTo(0,0)`);
+    await sleep(400);
+    checks.layout[name] = await layoutCheck();
+    await shot(name);
+  }
+  // Right-click a catalog row: full menu, clamped, hoverable.
+  W.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+  await sleep(800);
+  await chromeJS(`(() => {
+    const row=document.querySelector('#popular-list .rank-row');
+    const r=row.getBoundingClientRect();
+    row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+60,clientY:r.top+20}));
+    return true; })()`);
+  await waitFor('card menu', () => chromeJS(`!document.querySelector('#tab-menu').hidden`));
+  await sleep(500);
+  checks.cardMenu = await chromeJS(`(() => {
+    const m=document.querySelector('#tab-menu'); const r=m.getBoundingClientRect();
+    return { items:[...m.querySelectorAll('button')].map(b=>b.textContent.trim()),
+      inside: r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight };
+  })()`);
+  await shot('27-card-right-click-menu');
+  await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await sleep(500);
 
   // Install Gemini + Discord through the same download path.
   for (const [id, name, url] of [
@@ -207,6 +295,114 @@ async function run(ctx) {
   await sleep(1200);
   await shot('06-tabs-groups-youtube-playing');
 
+  // --- v1.0.1: Settings / search / history / menu / preview OVER YouTube ---
+  await chromeJS(`document.querySelector('#gear').click()`);
+  await waitFor('settings over youtube', async () => {
+    const st = await chromeJS(`(() => {
+      const o=document.querySelector('#settings-overlay');
+      const box=document.querySelector('#settings').getBoundingClientRect();
+      const freeze=document.querySelector('#freeze-frame');
+      return { open:!o.hidden, inside:box.left>=0&&box.top>=0&&box.right<=innerWidth&&box.bottom<=innerHeight,
+        freezeShown:!freeze.hidden && freeze.querySelectorAll('img').length>0,
+        title:document.querySelector('#settings h2').textContent };
+    })()`);
+    return st.open && st.inside ? st : null;
+  });
+  await sleep(700);
+  checks.settingsOverYoutube = await chromeJS(`(() => {
+    const box=document.querySelector('#settings').getBoundingClientRect();
+    const el=document.elementFromPoint(box.left+box.width/2, box.top+30);
+    return { hit: el ? (el.textContent||'').trim().slice(0,40) : null,
+      freezeImgs: document.querySelectorAll('#freeze-frame img').length };
+  })()`);
+  checks.settingsViewHidden = ytTab.view.getVisible() === false;
+  await shot('19-settings-over-youtube');
+  await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
+  await waitFor('view back after settings', () => ytTab.view.getVisible() === true);
+  checks.viewRestoredAfterSettings = true;
+  await sleep(600);
+
+  await chromeJS(`document.querySelector('#palette-btn').click()`);
+  await waitFor('palette open', () => chromeJS(`!document.querySelector('#palette-overlay').hidden`));
+  await chromeJS(`(() => { const i=document.querySelector('#palette-input');
+    i.value='you'; i.dispatchEvent(new Event('input',{bubbles:true})); return true; })()`);
+  await waitFor('palette results', () => chromeJS(
+    `[...document.querySelectorAll('.palette-item .t')].some(t=>/youtube/i.test(t.textContent))`));
+  await sleep(600);
+  checks.paletteOverYoutube = await chromeJS(`(() => ({
+    groups:[...document.querySelectorAll('.palette-group')].map(g=>g.textContent),
+    items:[...document.querySelectorAll('.palette-item .t')].map(t=>t.textContent).slice(0,8),
+    kinds:[...document.querySelectorAll('.palette-kind')].map(k=>k.textContent),
+  }))()`);
+  await shot('20-search-tabs-over-youtube');
+  await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await sleep(600);
+
+  await chromeJS(`document.querySelector('#history-btn').click()`);
+  await waitFor('history items', () => chromeJS(`document.querySelectorAll('.history-item').length>0`));
+  await sleep(600);
+  checks.historyOverYoutube = await chromeJS(`(() => ({
+    count:document.querySelectorAll('.history-item').length,
+    first:document.querySelector('.history-item .t')?.textContent,
+    freezeImgs:document.querySelectorAll('#freeze-frame img').length,
+  }))()`);
+  checks.historyState = ctx.state.history.slice(0,5).map(h=>({title:h.title,url:h.url,instanceId:!!h.instanceId,appName:h.appName}));
+  await shot('21-history-over-youtube');
+  await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await sleep(600);
+
+  // Tab right-click menu over the page: full list, clamped inside.
+  await chromeJS(`(() => {
+    const tabs=[...document.querySelectorAll('#tabstrip .tab')];
+    const t=tabs[tabs.length-1]; const r=t.getBoundingClientRect();
+    t.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:r.left+30,clientY:r.bottom-4}));
+    return true; })()`);
+  await waitFor('tab menu', () => chromeJS(`document.querySelectorAll('#tab-menu button').length>=12`));
+  await sleep(600);
+  checks.tabMenu = await chromeJS(`(() => {
+    const m=document.querySelector('#tab-menu'); const r=m.getBoundingClientRect();
+    return { items:[...m.querySelectorAll('button .ml')].map(b=>b.textContent),
+      inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
+      icons:m.querySelectorAll('.mi svg').length };
+  })()`);
+  await shot('22-tab-right-click-menu');
+  await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+  await sleep(600);
+
+  // Hover preview with a REAL mouse move over the inactive Gemini tab:
+  // must show its captured thumbnail (or honest fallback), never skeleton.
+  await ctx.captureThumbnail(gemTab, { force: true }).catch(()=>{});
+  const gemRect = await chromeJS(`(() => {
+    const t=[...document.querySelectorAll('#tabstrip .tab')]
+      .find(n=>/gemini/i.test(n.textContent));
+    if(!t) return null; const r=t.getBoundingClientRect();
+    return { x:r.left+r.width/2, y:r.top+r.height/2 };
+  })()`);
+  if (gemRect) {
+    for (let i = 0; i < 6; i++) {
+      moveMouse(gemRect.x, gemRect.y);
+      await sleep(650);
+      const shown = await chromeJS(`(() => { const p=document.querySelector('#tab-preview');
+        return !p.hidden && p.classList.contains('show'); })()`);
+      if (shown) break;
+    }
+    await sleep(500);
+    checks.tabPreview = await chromeJS(`(() => {
+      const p=document.querySelector('#tab-preview');
+      const img=p.querySelector('#tab-preview-media > img');
+      return { shown:!p.hidden && p.classList.contains('show'), hidden:p.hidden, cls:p.className, opacity:getComputedStyle(p).opacity,
+        hasThumb: !!img && !img.hidden && (img.getAttribute('src')||'').startsWith('data:image'),
+        fallback: !document.querySelector('#tab-preview-fallback').hidden,
+        title: document.querySelector('#tab-preview-title').textContent,
+        url: document.querySelector('#tab-preview-url').textContent };
+    })()`);
+    await shot('23-tab-hover-preview');
+    moveMouse(640, 760);
+    await sleep(600);
+  }
+  checks.previewAfterLeave = await chromeJS(`document.querySelector('#tab-preview').hidden`);
+  await ensureYoutubePlaying(ytTab);
+
   // Split view: YouTube + Gemini side by side.
   W.splitId = gemTab.id;
   ctx.pushAppState();
@@ -239,7 +435,7 @@ async function run(ctx) {
   await sleep(900);
   await shot('11-settings-crimson');
   await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
-  ctx.setSettings({ mode: 'dark', style: 'graphite' });
+  ctx.setSettings({ mode: 'dark', style: 'violet' });
   await sleep(600);
 
   // --- Custom website flow ---
@@ -279,6 +475,135 @@ async function run(ctx) {
   await shot('14-palette');
   await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))`);
   await sleep(500);
+
+  // --- many tabs overflow + light tab strip (tab redesign proof) ---
+  ctx.activateTab(W, ytTab.id);
+  await sleep(700);
+  const extraTabs = [];
+  for (let i = 0; i < 7; i++) {
+    const inst = [gemInst, discordInst, ytInst][i % 3];
+    const opened = ctx.openApp(inst.instanceId, 'tab', W.id);
+    if (opened.tabId) extraTabs.push(opened.tabId);
+    await sleep(250);
+  }
+  ctx.activateTab(W, ytTab.id);
+  await ensureYoutubePlaying(ytTab);
+  await sleep(900);
+  checks.manyTabs = await chromeJS(`(() => ({
+    tabs: document.querySelectorAll('#tabstrip .tab').length,
+    overflowChip: !document.querySelector('#tab-overflow').hidden,
+    winControls: [...document.querySelectorAll('.wc')].map(b=>Math.round(b.getBoundingClientRect().width)),
+    activeTitle: document.querySelector('#tabstrip .tab.active .tab-title')?.textContent,
+  }))()`);
+  await sleep(2500);
+  await ensureYoutubePlaying(ytTab);
+  await sleep(900);
+  await shot('24-many-tabs-overflow');
+  // Hover an inactive tab's X with the real mouse.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const xr = await chromeJS(`(() => {
+      const t=[...document.querySelectorAll('#tabstrip .tab:not(.active) .tab-x')][1] ||
+        [...document.querySelectorAll('#tabstrip .tab:not(.active) .tab-x')][0];
+      if(!t) return null; const r=t.getBoundingClientRect();
+      return { x:r.left+r.width/2, y:r.top+r.height/2 };
+    })()`);
+    if (!xr) break;
+    moveMouse(xr.x, xr.y);
+    await sleep(420);
+    const bg = await chromeJS(`(() => {
+      const t=document.querySelector('#tabstrip .tab-x:hover');
+      return t ? getComputedStyle(t).backgroundColor : null;
+    })()`);
+    if (bg === 'rgb(229, 72, 77)') break;
+  }
+  checks.tabXHover = await chromeJS(`(() => {
+    const t=document.querySelector('#tabstrip .tab-x:hover') ||
+      [...document.querySelectorAll('#tabstrip .tab-x')].find(n=>getComputedStyle(n).opacity==='1');
+    return t ? { opacity:getComputedStyle(t).opacity, bg:getComputedStyle(t).backgroundColor } : null;
+  })()`);
+  await shot('25-tab-x-hover');
+  moveMouse(640, 760);
+  await sleep(400);
+  for (const id of extraTabs) { const t = ctx.tabs.get(id); if (t && ctx.destroyTab) ctx.destroyTab(t, { recordClosed:false }); }
+  await sleep(800);
+  ctx.setSettings({ mode:'light', style:'violet' });
+  await sleep(900);
+  await shot('26-tabs-light');
+  ctx.setSettings({ mode:'dark', style:'violet' });
+  await sleep(700);
+  await ensureYoutubePlaying(ytTab);
+
+  // --- original icon sheet + window-controls close-ups ---
+  const iconSheet = (label) => chromeJS(`(() => {
+    document.querySelector('#icon-sheet')?.remove();
+    const sheet=document.createElement('div'); sheet.id='icon-sheet';
+    sheet.style.cssText='position:fixed;inset:0;z-index:200;background:var(--bg);color:var(--text);padding:34px;overflow:auto;font-family:inherit';
+    const h=document.createElement('h1'); h.textContent='Appcrate icons — ${label}';
+    h.style.cssText='font-size:24px;margin-bottom:6px'; sheet.appendChild(h);
+    const sub=document.createElement('p');
+    sub.textContent='One original set drawn for Appcrate: same stroke, squarish corners, theme colors. No emoji.';
+    sub.style.cssText='color:var(--muted);margin-bottom:22px'; sheet.appendChild(sub);
+    const grid=document.createElement('div');
+    grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px';
+    for (const name of Object.keys(window.AppcrateIcons.paths)) {
+      const cell=document.createElement('div');
+      cell.style.cssText='background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 8px 11px;display:flex;flex-direction:column;align-items:center;gap:9px';
+      const big=window.AppcrateIcons.make(name,30); big.style.color='var(--accent)';
+      const small=window.AppcrateIcons.make(name,16);
+      const label2=document.createElement('span'); label2.textContent=name;
+      label2.style.cssText='font-size:11.5px;font-weight:700;color:var(--muted)';
+      cell.append(big,small,label2); grid.appendChild(cell);
+    }
+    sheet.appendChild(grid); document.body.appendChild(sheet);
+    return Object.keys(window.AppcrateIcons.paths).length;
+  })()`);
+  ctx.activateTab(W, 'home');
+  await sleep(700);
+  checks.iconCount = await iconSheet('dark');
+  await sleep(700);
+  await shot('28-icon-sheet-dark');
+  ctx.setSettings({ mode:'light', style:'violet' });
+  await sleep(700);
+  await iconSheet('light');
+  await sleep(500);
+  await shot('29-icon-sheet-light');
+  await chromeJS(`document.querySelector('#icon-sheet')?.remove()`);
+  ctx.activateTab(W, ytTab.id);
+  ctx.setSettings({ mode:'dark', style:'violet' });
+  await sleep(700);
+  await ensureYoutubePlaying(ytTab);
+  // Window controls close-up: hover the close X (red), dark then light.
+  const wcRect = (id) => chromeJS(`(() => {
+    const b=document.querySelector('#${id}'); if(!b) return null;
+    const r=b.getBoundingClientRect();
+    return { x:r.left+r.width/2, y:r.top+r.height/2, w:r.width, h:r.height,
+      display:getComputedStyle(document.querySelector('#win-controls')).display,
+      platform:document.documentElement.dataset.platform };
+  })()`);
+  const closeRect = await wcRect('wc-close');
+  checks.windowControls = closeRect;
+  if (closeRect) {
+    moveMouse(closeRect.x, closeRect.y);
+    await sleep(650);
+    checks.wcCloseHover = await chromeJS(`(() => {
+      const b=document.querySelector('#wc-close');
+      return { bg:getComputedStyle(b).backgroundColor, color:getComputedStyle(b).color,
+        sizes:[...document.querySelectorAll('.wc')].map(n=>{const r=n.getBoundingClientRect();return [Math.round(r.width),Math.round(r.height)];}) };
+    })()`);
+    await shot('30-window-controls-dark-x-hover');
+  }
+  ctx.setSettings({ mode:'light', style:'violet' });
+  await sleep(800);
+  const minRect = await wcRect('wc-min');
+  if (minRect) {
+    moveMouse(minRect.x, minRect.y);
+    await sleep(650);
+    await shot('31-window-controls-light-min-hover');
+    moveMouse(640, 760);
+  }
+  ctx.setSettings({ mode:'dark', style:'violet' });
+  await sleep(700);
+  await ensureYoutubePlaying(ytTab);
 
   // --- YouTube in its own window, playing ---
   const winOpen = ctx.openApp(ytInst.instanceId, 'window');
