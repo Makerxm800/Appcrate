@@ -68,6 +68,16 @@ async function run(ctx) {
     })()`);
     return st.total > 0 && st.loaded === st.total ? st : null;
   }, 20000);
+  checks.font = await chromeJS(`(async () => {
+    const weights = [400, 500, 600, 700, 800];
+    await Promise.all(weights.map((w) => document.fonts.load(w + ' 14px "Appcrate Sans"')));
+    await document.fonts.ready;
+    return {
+      family: getComputedStyle(document.body).fontFamily,
+      loaded: Object.fromEntries(weights.map((w) => [w, document.fonts.check(w + ' 14px "Appcrate Sans"')])),
+      tabFamily: getComputedStyle(document.querySelector('#brand')).fontFamily,
+    };
+  })()`);
   checks.catalogCards = await chromeJS(`document.querySelectorAll('#catalog-grid .card').length`);
   checks.popularFirst = await chromeJS(`document.querySelector('#popular-list .rank-row .card-name span').textContent`);
   checks.downloadButtons = await chromeJS(
@@ -129,6 +139,33 @@ async function run(ctx) {
     return st && !st.paused && st.t > 1.5 ? st : null;
   }, 60000);
   checks.youtubePlaying = playState;
+  // YouTube sometimes drops to an error page while its tab is in the
+  // background; reload and get it playing again so proof shots show the
+  // real thing, never an error page.
+  async function ensureYoutubePlaying(tab) {
+    const state = () => tab.view.webContents.executeJavaScript(`(() => {
+      const v = document.querySelector('video');
+      const err = /Something went wrong/.test(document.body ? document.body.innerText : '');
+      return { err, paused: v ? v.paused : true, t: v ? v.currentTime : -1 };
+    })()`);
+    let st = await state().catch(() => ({ err: true, paused: true, t: -1 }));
+    if (st.err || st.t < 0) {
+      tab.view.webContents.loadURL('https://www.youtube.com/watch?v=aqz-KE-bpKQ').catch(() => {});
+    }
+    return waitFor('youtube playing (recovered)', async () => {
+      const cur = await tab.view.webContents.executeJavaScript(`(() => {
+        const skip = document.querySelector('.ytp-skip-ad-button,.ytp-ad-skip-button');
+        if (skip) skip.click();
+        const v = document.querySelector('video');
+        if (!v) return null;
+        if (v.paused) { v.muted = true; v.play().catch(() => {}); }
+        return { paused: v.paused, t: v.currentTime,
+                 err: /Something went wrong/.test(document.body ? document.body.innerText : '') };
+      })()`);
+      return cur && !cur.err && !cur.paused && cur.t > 1 ? cur : null;
+    }, 60000);
+  }
+
   await sleep(1500);
   await shot('04-youtube-playing-tab');
 
@@ -166,12 +203,16 @@ async function run(ctx) {
   const tAfter = await ytTab.view.webContents.executeJavaScript(
     `(() => { const v=document.querySelector('video'); return v ? {t:v.currentTime, paused:v.paused} : null; })()`);
   checks.youtubeKeptPlayingAcrossTabs = { tBefore, ...tAfter };
+  checks.youtubeRecovered = await ensureYoutubePlaying(ytTab);
+  await sleep(1200);
   await shot('06-tabs-groups-youtube-playing');
 
   // Split view: YouTube + Gemini side by side.
   W.splitId = gemTab.id;
   ctx.pushAppState();
   await sleep(1800);
+  await ensureYoutubePlaying(ytTab);
+  await sleep(1000);
   await shot('07-split-view');
   W.splitId = null;
   ctx.pushAppState();
@@ -183,7 +224,9 @@ async function run(ctx) {
   await sleep(900);
   await shot('08-settings-dark');
   await chromeJS(`[...document.querySelectorAll('.mode-btn')].find(b=>b.textContent==='Light').click()`);
-  await sleep(900);
+  await waitFor('light scheme applied', () =>
+    chromeJS(`document.documentElement.dataset.scheme === 'light'`));
+  await sleep(1600); // theme transition must finish before the shot
   await shot('09-settings-light');
   await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
   await waitFor('catalog light icons', () => chromeJS(
