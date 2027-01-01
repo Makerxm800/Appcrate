@@ -4,6 +4,7 @@ Appcrate 1.0.0 — turn any website into its own desktop app.
 - Own window or tabs per app; tab groups with names and colors, split view, sleeping tabs, pin/mute/duplicate, reopen closed, Ctrl+K search palette
 - Separate isolated login for every installed app — install the same service twice for two accounts
 - YouTube video and fullscreen playback, mini player, tray, notifications, badges, downloads
+- Its own font, Appcrate Sans, across the whole app — squarish app-tile letterforms (modified derivative of Oxanium, SIL OFL 1.1)
 - Dark / Light / Device themes plus optional styles; window frame follows the theme
 - Silent in-app updates from Settings
 

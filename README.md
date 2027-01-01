@@ -43,6 +43,15 @@ npm start
 npm test
 ```
 
+The whole app is set in **Appcrate Sans**, Appcrate's own font — squarish
+rounded-rectangle letterforms echoing app tiles, with tile-square dots, a
+crossed 7, a dotted 0 and tabular figures. It is a modified derivative of
+[Oxanium](https://github.com/sevmeyer/oxanium) by Severin Meyer / The Oxanium
+Project Authors, used under the SIL Open Font License 1.1
+(`src/renderer/fonts/OFL.txt`); rebuild it with `scripts/build-font.py`.
+
+![Appcrate Sans vs the old font](docs/images/font-preview.png)
+
 Catalog icons are each site's own favicon, shown only to identify the
 service you are installing. All names and icons belong to their owners;
 Appcrate is not affiliated with them.
