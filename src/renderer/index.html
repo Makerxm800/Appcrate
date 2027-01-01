@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en" data-scheme="dark" data-style="graphite">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Appcrate</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <!-- tab strip (top) -->
+  <header id="tabbar">
+    <div id="brand" title="Appcrate"><img src="../../assets/icon.png" alt=""><span>Appcrate</span></div>
+    <nav id="tabstrip" aria-label="Tabs"></nav>
+    <button id="new-tab" class="icon-btn" title="New tab (Ctrl+T) — search apps, tabs and history" aria-label="New tab">+</button>
+    <div class="spacer"></div>
+    <button id="palette-btn" class="icon-btn wide" title="Search tabs, apps and history (Ctrl+K)" aria-label="Search">⌕</button>
+    <button id="gear" class="gear-btn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+    </button>
+    <div id="win-controls">
+      <button id="wc-min" class="wc" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      <button id="wc-max" class="wc" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      <button id="wc-close" class="wc close" aria-label="Close" title="Close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+    </div>
+  </header>
+
+  <!-- address / nav toolbar (shown when a web tab is active) -->
+  <div id="toolbar" hidden>
+    <button id="nav-back" class="icon-btn" title="Back (Alt+←)" aria-label="Back">←</button>
+    <button id="nav-forward" class="icon-btn" title="Forward (Alt+→)" aria-label="Forward">→</button>
+    <button id="nav-reload" class="icon-btn" title="Reload (Ctrl+R)" aria-label="Reload">↻</button>
+    <button id="nav-home" class="icon-btn" title="App home" aria-label="App home">⌂</button>
+    <div id="address"><img id="address-icon" alt=""><span id="address-text"></span><span id="address-badge" class="badge" hidden></span></div>
+    <button id="nav-zoom-out" class="icon-btn" title="Zoom out" aria-label="Zoom out">−</button>
+    <button id="nav-zoom-in" class="icon-btn" title="Zoom in" aria-label="Zoom in">+</button>
+    <button id="nav-find" class="icon-btn wide" title="Find in page (Ctrl+F)" aria-label="Find in page">⌕</button>
+    <button id="nav-external" class="icon-btn wide" title="Open in your browser" aria-label="Open in browser">↗</button>
+  </div>
+  <div id="findbar" hidden>
+    <input id="find-input" type="text" placeholder="Find in page…" spellcheck="false">
+    <button id="find-prev" class="icon-btn" aria-label="Previous match">↑</button>
+    <button id="find-next" class="icon-btn" aria-label="Next match">↓</button>
+    <button id="find-close" class="x-btn" aria-label="Close find">×</button>
+  </div>
+
+  <div id="body">
+    <!-- vertical tab strip -->
+    <aside id="sidetabs" hidden>
+      <nav id="sidetabstrip" aria-label="Tabs"></nav>
+      <button id="side-new-tab" class="side-new">+ New tab</button>
+    </aside>
+
+    <!-- library / catalog (home) -->
+    <main id="home">
+      <div id="home-head">
+        <div>
+          <h1 id="home-title">Explore apps</h1>
+          <p id="home-sub">Turn any website into its own desktop app — own window or tab, own login.</p>
+        </div>
+        <div id="home-actions">
+          <label id="search-box"><span>⌕</span><input id="search" type="text" placeholder="Search apps…" spellcheck="false"></label>
+          <button id="add-custom" class="primary-btn">+ Add website</button>
+        </div>
+      </div>
+      <div id="space-banner" hidden></div>
+      <div id="category-row" role="tablist"></div>
+      <section id="library-section">
+        <h2>My Apps <span id="installed-count" class="count"></span></h2>
+        <div id="library-grid" class="grid"></div>
+        <p id="library-empty" class="empty" hidden>No apps installed yet. Pick one below — YouTube, an AI chat, anything.</p>
+      </section>
+      <section id="popular-section">
+        <h2>Most popular apps <button id="popular-see-all" class="see-all">See all</button></h2>
+        <div id="popular-list" class="ranked"></div>
+      </section>
+      <section id="foryou-section">
+        <h2>Popular for you <span id="foryou-note" class="count"></span></h2>
+        <div id="foryou-list" class="ranked"></div>
+      </section>
+      <section id="catalog-section">
+        <h2>Catalog <span id="catalog-count" class="count"></span></h2>
+        <div id="catalog-grid" class="grid"></div>
+        <p id="catalog-empty" class="empty" hidden>Nothing matches that search.</p>
+      </section>
+    </main>
+
+    <!-- web content area: native views are positioned over this rect -->
+    <div id="content" hidden>
+      <div id="split-divider" hidden></div>
+      <div id="sleeping-note" hidden></div>
+    </div>
+  </div>
+</div>
+
+<!-- settings popup -->
+<div id="settings-overlay" class="overlay" hidden>
+  <div id="settings" role="dialog" aria-label="Settings">
+    <div class="dialog-head"><h2>Settings</h2><button class="x-btn" data-close="settings-overlay" aria-label="Close settings">×</button></div>
+    <div class="dialog-body" id="settings-body"></div>
+  </div>
+</div>
+
+<!-- add custom website -->
+<div id="custom-overlay" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-label="Add website as app">
+    <div class="dialog-head"><h2>Add website as app</h2><button class="x-btn" data-close="custom-overlay" aria-label="Close">×</button></div>
+    <div class="dialog-body">
+      <label class="field"><span>Website address</span>
+        <input id="custom-url" type="text" placeholder="example.com" spellcheck="false" autocomplete="off"></label>
+      <div id="custom-preview" hidden>
+        <img id="custom-icon" alt="">
+        <label class="field grow"><span>App name</span><input id="custom-name" type="text" spellcheck="false"></label>
+      </div>
+      <p id="custom-error" class="error" hidden></p>
+      <div class="dialog-actions">
+        <button id="custom-fetch" class="ghost-btn">Fetch icon &amp; name</button>
+        <button id="custom-add" class="primary-btn" disabled>Download this app</button>
+      </div>
+      <p class="hint">Any website works. It gets its own window or tab and its own separate login.</p>
+    </div>
+  </div>
+</div>
+
+<!-- per-app settings -->
+<div id="app-overlay" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-label="App settings">
+    <div class="dialog-head"><h2 id="app-dialog-title">App settings</h2><button class="x-btn" data-close="app-overlay" aria-label="Close">×</button></div>
+    <div class="dialog-body" id="app-dialog-body"></div>
+  </div>
+</div>
+
+<!-- command palette -->
+<div id="palette-overlay" class="overlay top" hidden>
+  <div id="palette" role="dialog" aria-label="Search tabs, apps and history">
+    <input id="palette-input" type="text" placeholder="Search open tabs, apps and history…" spellcheck="false" autocomplete="off">
+    <div id="palette-results"></div>
+  </div>
+</div>
+
+<div id="space-overlay" class="overlay" hidden>
+  <div class="dialog" role="dialog" aria-label="Disk space warning">
+    <div class="dialog-head"><h2 id="space-title">Not enough space</h2><button class="x-btn" data-close="space-overlay" aria-label="Close">×</button></div>
+    <div class="dialog-body">
+      <p id="space-text" style="line-height:1.55"></p>
+      <div class="dialog-actions" id="space-actions"></div>
+    </div>
+  </div>
+</div>
+<div id="tab-menu" class="menu" hidden></div>
+<div id="tab-preview" hidden><img alt=""><div id="tab-preview-title"></div></div>
+<div id="toast" hidden></div>
+
+<script src="../core.js"></script>
+<script src="../tabs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
