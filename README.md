@@ -1,0 +1,50 @@
+# Appcrate
+
+Turn any website into its own desktop app.
+
+Install YouTube, ChatGPT, Discord, Gmail — or literally any website — and run
+it in its own window or as a tab, with its own separate login. Two accounts of
+the same service? Install it twice; each copy stays signed in separately.
+
+![Appcrate](docs/images/hero.png)
+
+## Features
+
+- **Explore 71 popular apps** — Most popular ranked list, plus Popular for you learned locally from what you install and open — video, AI, chat, mail, music, news, shopping — plus
+  **Add website** for anything else, with the site's real icon fetched for you
+- **Download this app** — real install with progress, its own shortcut on your PC, and a warning before downloading if your disk is low on space
+- **Own window or tabs** — your choice per app. Tabs are better than a
+  browser's: named color **groups** that save and restore, **split view**,
+  **sleeping tabs** that free RAM (never while audio/video plays), pin, mute,
+  duplicate, reopen closed, drag to reorder, hover previews, and a
+  **Ctrl+K palette** searching open tabs, apps and history
+- **Separate login per app** — every installed app has its own isolated
+  session, in tab mode and window mode alike
+- **YouTube plays for real** — video, fullscreen, mini player always-on-top
+- **Themes** — Dark / Light / Device, plus optional styles that repaint the
+  whole window including its frame and borders
+- **Tray, notifications, badges, downloads**, find-in-page, zoom, keyboard
+  shortcuts (Ctrl+T/W/Tab/1–9, Ctrl+Shift+T, Alt+arrows…)
+- **Silent updates** — check in Settings; the new version downloads, verifies
+  and installs itself, then relaunches
+
+## Honest limits
+
+- Services marked **DRM** in the catalog (Netflix, Disney+, Prime Video,
+  Spotify…) need Widevine for playback, which Appcrate cannot ship. You can
+  browse them, but they may refuse to play video/music.
+- Builds are unsigned for now, so Windows/macOS may show a first-run warning.
+
+## Run from source
+
+```bash
+npm install
+npm start
+npm test
+```
+
+Catalog icons are each site's own favicon, shown only to identify the
+service you are installing. All names and icons belong to their owners;
+Appcrate is not affiliated with them.
+
+Free and open source under the [MIT License](LICENSE).

@@ -1,0 +1,90 @@
+{
+  "author": "Makerxm800",
+  "build": {
+    "appId": "com.makerxm800.appcrate",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**",
+      "assets/icon.png",
+      "assets/catalog-icons/**",
+      "assets/tray.png",
+      "package.json"
+    ],
+    "linux": {
+      "artifactName": "Appcrate-${version}-${arch}.${ext}",
+      "category": "Network",
+      "icon": "build/icon.png",
+      "maintainer": "Makerxm800",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "AppImage"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "deb"
+        }
+      ],
+      "syncDesktopName": true
+    },
+    "mac": {
+      "artifactName": "Appcrate-${version}-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "arch": [
+            "arm64",
+            "x64"
+          ],
+          "target": "dmg"
+        }
+      ]
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "oneClick": false
+    },
+    "productName": "Appcrate",
+    "win": {
+      "artifactName": "Appcrate-${version}-${arch}-Setup.${ext}",
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "arch": [
+            "x64",
+            "ia32"
+          ],
+          "target": "nsis"
+        }
+      ]
+    }
+  },
+  "description": "Appcrate \u2014 turn any website into its own desktop app. Own window or tab, own login, tab groups, split view and sleeping tabs.",
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "homepage": "https://github.com/Makerxm800/Appcrate",
+  "license": "MIT",
+  "main": "src/main.js",
+  "name": "appcrate",
+  "scripts": {
+    "dist": "electron-builder",
+    "pack": "electron-builder --dir",
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "version": "1.0.0",
+  "desktopName": "appcrate.desktop"
+}
