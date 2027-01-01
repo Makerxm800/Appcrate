@@ -1,0 +1,34 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('appcrate', {
+  getState: () => ipcRenderer.invoke('get-state'),
+  setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
+  installCatalog: (id, force) => ipcRenderer.invoke('install-catalog', { id, force: !!force }),
+  installCatalogDuplicate: (id) => ipcRenderer.invoke('install-catalog-duplicate', id),
+  fetchSiteInfo: (url) => ipcRenderer.invoke('fetch-site-info', url),
+  iconData: (url) => ipcRenderer.invoke('icon-data', url),
+  installCustom: (data) => ipcRenderer.invoke('install-custom', data),
+  openApp: (instanceId, mode) => ipcRenderer.invoke('open-app', { instanceId, mode }),
+  updateInstance: (instanceId, patch) => ipcRenderer.invoke('update-instance', { instanceId, patch }),
+  uninstall: (instanceId) => ipcRenderer.invoke('uninstall', instanceId),
+  clearSession: (instanceId) => ipcRenderer.invoke('clear-session', instanceId),
+  duplicateAccount: (instanceId) => ipcRenderer.invoke('duplicate-account', instanceId),
+  tabThumbnail: (tabId) => ipcRenderer.invoke('tab-thumbnail', tabId),
+  paletteSearch: (q) => ipcRenderer.invoke('palette-search', q),
+  chooseDownloadDir: () => ipcRenderer.invoke('choose-download-dir'),
+  updateCheck: () => ipcRenderer.invoke('update-check'),
+  updateInstall: () => ipcRenderer.invoke('update-install'),
+  spaceStatus: () => ipcRenderer.invoke('space-status'),
+  storageInfo: () => ipcRenderer.invoke('storage-info'),
+  clearCache: (instanceId) => ipcRenderer.invoke('clear-cache', instanceId),
+  resetUsage: () => ipcRenderer.invoke('reset-usage'),
+  send: (channel, payload) => {
+    const allowed = ['content-bounds', 'tab-activate', 'tab-close', 'tab-reorder',
+      'tab-action', 'split-ratio', 'nav', 'find', 'palette-open', 'window-control', 'open-external', 'usage-search'];
+    if (allowed.includes(channel)) ipcRenderer.send(channel, payload);
+  },
+  on: (channel, fn) => {
+    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress'];
+    if (allowed.includes(channel)) ipcRenderer.on(channel, (e, payload) => fn(payload));
+  },
+});
