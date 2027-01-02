@@ -7,9 +7,12 @@
   'use strict';
 
   const MODES = ['dark', 'light', 'device'];
-  // One unseparated "Style · Optional" list. Every style works in Dark and
-  // Light; `isNew` styles carry the exact "NEW" tag.
+  // One unseparated "Style · Optional" list. "Default" is first and is the
+  // default: real neutral Dark / real neutral Light with NO style tint.
+  // Graphite (and every other tint) applies only when the user picks it.
+  // Every style works in Dark and Light; `isNew` styles carry "NEW".
   const STYLES = [
+    { id: 'default', name: 'Default', isNew: false },
     { id: 'graphite', name: 'Graphite', isNew: false },
     { id: 'crimson', name: 'Crimson', isNew: true },
     { id: 'ocean', name: 'Ocean', isNew: false },
@@ -23,9 +26,10 @@
   ];
 
   const DEFAULT_SETTINGS = Object.freeze({
-    version: 1,
+    version: 2,
     mode: 'dark',
-    style: 'graphite',
+    style: 'default',
+    styleChosen: false, // true only after the user explicitly picks a style
     minimizeToTray: false,     // consequential toggles default off
     launchOnStartup: false,
     notifications: true,
@@ -50,7 +54,18 @@
     const s = { ...DEFAULT_SETTINGS };
     if (!isPlainObject(raw)) return s;
     if (MODES.includes(raw.mode)) s.mode = raw.mode;
-    if (STYLES.some((st) => st.id === raw.style)) s.style = raw.style;
+    if (typeof raw.styleChosen === 'boolean') s.styleChosen = raw.styleChosen;
+    if (STYLES.some((st) => st.id === raw.style)) {
+      s.style = raw.style;
+      // Graphite used to be the forced default, so a saved 'graphite'
+      // with no evidence the user picked it (pre-v2 settings, or no
+      // styleChosen flag) was never a choice: migrate it to Default.
+      // An explicit pick records styleChosen and is kept as-is.
+      if (raw.style === 'graphite' && raw.styleChosen !== true) {
+        s.style = 'default';
+        s.styleChosen = false;
+      }
+    }
     for (const k of ['minimizeToTray', 'launchOnStartup', 'notifications', 'confirmUninstall', 'reduceMotion', 'restoreSession', 'sleepTabs', 'createShortcuts', 'personalize']) {
       if (typeof raw[k] === 'boolean') s[k] = raw[k];
     }
@@ -59,7 +74,7 @@
     if (raw.tabStrip === 'top' || raw.tabStrip === 'side') s.tabStrip = raw.tabStrip;
     if (Number.isFinite(raw.cacheLimitMB)) s.cacheLimitMB = Math.min(2048, Math.max(50, Math.round(raw.cacheLimitMB)));
     if (Number.isFinite(raw.sleepMinutes)) s.sleepMinutes = Math.min(240, Math.max(1, Math.round(raw.sleepMinutes)));
-    s.version = 1;
+    s.version = 2;
     return s;
   }
 
@@ -71,11 +86,36 @@
   }
   function selectStyle(settings, styleId) {
     if (!STYLES.some((st) => st.id === styleId)) return settings;
-    return { ...settings, style: styleId };
+    return { ...settings, style: styleId, styleChosen: true };
   }
   function resolveScheme(settings, systemDark) {
     if (settings.mode === 'device') return systemDark ? 'dark' : 'light';
     return settings.mode;
+  }
+  // Window frame + page background per scheme/style. These MUST equal the
+  // --frame / --bg tokens in styles.css (a test enforces it): the native
+  // frame, Windows caption overlay and web-view background paint from here,
+  // the chrome DOM paints from CSS, and any drift shows as a mismatched
+  // band around a Light or Dark window.
+  const THEME_FRAME = {
+    dark: { default: '#161616', graphite: '#1e2026', crimson: '#27191d', ocean: '#13222b', violet: '#1f1e2d', sunset: '#281e1b', forest: '#152520', ice: '#16242b', rose: '#271c26', amber: '#282317', meadow: '#1f2619' },
+    light: { default: '#e9e9e9', graphite: '#dbdee2', crimson: '#e8dadc', ocean: '#d5e1e9', violet: '#dfdbef', sunset: '#e9dedb', forest: '#d6e1df', ice: '#d4e2eb', rose: '#e8d9e4', amber: '#e4ddda', meadow: '#dbe1db' },
+  };
+  const THEME_BG = {
+    dark: { default: '#111111', graphite: '#1c1f24', crimson: '#23191e', ocean: '#152027', violet: '#1d1d29', sunset: '#231d1c', forest: '#162220', ice: '#172227', rose: '#231c24', amber: '#23211a', meadow: '#1d231b' },
+    light: { default: '#f5f5f5', graphite: '#eceef1', crimson: '#f4eced', ocean: '#e9f0f4', violet: '#efedf7', sunset: '#f4eeec', forest: '#eaf0ef', ice: '#e9f0f6', rose: '#f4ecf2', amber: '#f2eeec', meadow: '#edf0ec' },
+  };
+  // Black or white text, whichever actually contrasts on a solid color
+  // (group chips, bright accents): white on gold/green was unreadable.
+  function readableTextOn(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return '#ffffff';
+    const n = parseInt(m[1], 16);
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin(n >> 16 & 255) + 0.7152 * lin(n >> 8 & 255) + 0.0722 * lin(n & 255);
+    const onWhite = 1.05 / (L + 0.05);
+    const onDark = (L + 0.05) / 0.058; // #14161a luminance ~= 0.008
+    return onDark >= onWhite ? '#14161a' : '#ffffff';
   }
 
   // ---- custom app URLs -------------------------------------------------
@@ -100,55 +140,153 @@
   function domainOf(url) {
     try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
   }
-  // Some app subdomains have no favicon of their own (web.whatsapp.com
-  // returns a generic globe, mail.google.com a generic "G"), so icon
-  // lookups use the domain that actually carries the real icon.
+  // Icon truth (v1.0.2 icon audit): favicon SERVICES lie for some sites.
+  // Google's s2 service and DuckDuckGo both return the generic Google
+  // "G" for Gmail (mail.google.com / gmail.com), Google Docs and Google
+  // Calendar — that generic G is the "missing Gmail icon" Haidar saw.
+  // The real Gmail M lives at mail.google.com/favicon.ico and in our
+  // bundled catalog icon. So: known catalog sites ALWAYS use their
+  // bundled real icon, on every surface, and generic-service sources
+  // are never offered for hosts known to return a generic mark.
   const ICON_DOMAIN_OVERRIDES = {
+    'gmail.com': 'mail.google.com',
+    'googlemail.com': 'mail.google.com',
     'web.whatsapp.com': 'whatsapp.com',
-    'mail.google.com': 'gmail.com',
     'web.telegram.org': 'telegram.org',
     'web.snapchat.com': 'snapchat.com',
     'app.slack.com': 'slack.com',
-    'teams.microsoft.com': 'teams.microsoft.com',
     'app.zoom.us': 'zoom.us',
     'chat.deepseek.com': 'deepseek.com',
     'chat.mistral.ai': 'mistral.ai',
     'app.todoist.com': 'todoist.com',
   };
+  // Exact host -> bundled catalog icon id. Any URL on these hosts shows
+  // that site's real bundled icon (Gmail M, Drive triangle, Docs page,
+  // Calendar 31, Maps pin, Translate, Meet, Gemini sparkle, YouTube…),
+  // never a fetched generic substitute.
+  const BUNDLED_ICON_HOSTS = {
+    'mail.google.com': 'gmail', 'gmail.com': 'gmail', 'googlemail.com': 'gmail',
+    'drive.google.com': 'google-drive', 'docs.google.com': 'google-docs',
+    'calendar.google.com': 'google-calendar', 'maps.google.com': 'google-maps',
+    'translate.google.com': 'google-translate', 'meet.google.com': 'google-meet',
+    'gemini.google.com': 'gemini', 'www.youtube.com': 'youtube',
+    'youtube.com': 'youtube', 'm.youtube.com': 'youtube', 'youtu.be': 'youtube',
+    'music.youtube.com': 'youtube-music',
+    'web.whatsapp.com': 'whatsapp', 'whatsapp.com': 'whatsapp',
+    'web.telegram.org': 'telegram', 'telegram.org': 'telegram',
+  };
+  function bundledIconIdForUrl(url) {
+    try { return BUNDLED_ICON_HOSTS[new URL(url).hostname] || null; } catch { return null; }
+  }
+  // Hosts where a favicon service returns a generic mark (Google "G",
+  // globe) instead of the site's own icon. Verified by fetching each
+  // source and looking at it (2027-01-01): s2+DDG generic for Gmail,
+  // Docs, Calendar; DDG generic for Drive/Photos; origin generic for
+  // Maps. Those sources are excluded; the site's own icon or the
+  // bundled catalog icon is used instead.
+  const GENERIC_S2_HOSTS = new Set(['mail.google.com', 'gmail.com', 'googlemail.com',
+    'docs.google.com', 'calendar.google.com', 'web.whatsapp.com', 'whatsapp.com']);
+  const GENERIC_DDG_HOSTS = new Set(['mail.google.com', 'gmail.com', 'googlemail.com',
+    'docs.google.com', 'calendar.google.com', 'drive.google.com',
+    'photos.google.com', 'web.whatsapp.com', 'whatsapp.com']);
+  const GENERIC_ORIGIN_HOSTS = new Set(['maps.google.com']);
   function iconDomain(url) {
     let host = '';
     try { host = new URL(url).hostname; } catch { return ''; }
     return ICON_DOMAIN_OVERRIDES[host] || host;
   }
   function faviconUrl(url, size) {
-    const host = iconDomain(url);
+    const bundled = bundledIconIdForUrl(url);
+    if (bundled) return bundledCatalogIcon(bundled);
+    let host = '';
+    try { host = new URL(url).hostname; } catch { return ''; }
     if (!host) return '';
-    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=${size || 128}`;
+    if (GENERIC_S2_HOSTS.has(host)) return originFaviconUrl(url);
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(iconDomain(url))}&sz=${size || 128}`;
   }
   function duckduckgoIconUrl(url) {
-    const host = iconDomain(url);
-    return host ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico` : '';
+    let host = '';
+    try { host = new URL(url).hostname; } catch { return ''; }
+    if (!host || GENERIC_DDG_HOSTS.has(host) || host.endsWith('.google.com')) return '';
+    return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(iconDomain(url))}.ico`;
   }
   function originFaviconUrl(url) {
-    try { return new URL('/favicon.ico', url).toString(); } catch { return ''; }
+    try {
+      if (GENERIC_ORIGIN_HOSTS.has(new URL(url).hostname)) return '';
+      return new URL('/favicon.ico', url).toString();
+    } catch { return ''; }
   }
-  // Ordered real-icon sources for a site. Callers try each in turn and
-  // only fall back to a category glyph when every source truly fails.
+  // Ordered real-icon sources for a custom site: the site's OWN icons
+  // first (origin favicon, apple-touch), favicon services last — and
+  // never a source known to return a generic mark for that host.
+  // Each entry carries a priority so a big generic service icon can
+  // never beat a smaller real site icon just by being larger.
   function iconCandidates(url) {
+    if (bundledIconIdForUrl(url)) return []; // bundled real icon wins, no fetch
     const list = [];
-    try { list.push(new URL('/apple-touch-icon.png', url).toString()); } catch { /* ignore */ }
-    list.push(faviconUrl(url), duckduckgoIconUrl(url), originFaviconUrl(url));
-    return [...new Set(list.filter(Boolean))];
+    const origin = originFaviconUrl(url);
+    if (origin) list.push({ url: origin, priority: 3 });
+    try { list.push({ url: new URL('/apple-touch-icon.png', url).toString(), priority: 3 }); } catch { /* ignore */ }
+    let host = '';
+    try { host = new URL(url).hostname; } catch { /* ignore */ }
+    if (host && !GENERIC_S2_HOSTS.has(host)) {
+      list.push({ url: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(iconDomain(url))}&sz=128`, priority: 1 });
+    }
+    const ddg = duckduckgoIconUrl(url);
+    if (ddg) list.push({ url: ddg, priority: 0 });
+    const seen = new Set();
+    return list.filter((c) => c.url && !seen.has(c.url) && seen.add(c.url));
+  }
+  // Pick the winning fetched icon: highest priority tier that produced
+  // a usable icon (>=32px, or any size if nothing bigger), largest in
+  // that tier. A 128px generic service icon never beats the site's own
+  // 64px real icon.
+  function pickIconCandidate(found) {
+    const usable = (found || []).filter((f) => f && f.size > 0);
+    if (!usable.length) return null;
+    const tiers = [...new Set(usable.map((f) => f.priority || 0))].sort((a, b) => b - a);
+    for (const tier of tiers) {
+      const inTier = usable.filter((f) => (f.priority || 0) === tier)
+        .sort((a, b) => b.size - a.size);
+      if (inTier[0].size >= 32 || tier === tiers[tiers.length - 1]) return inTier[0];
+    }
+    return usable.sort((a, b) => b.size - a.size)[0];
+  }
+  // The icon to show for any URL on any surface (tab, palette, history,
+  // new tab, My Apps): bundled real icon for known sites, else a stored
+  // icon unless it is a known-generic service URL, else the best
+  // remote source. Never empty for a real URL.
+  function faviconForUrl(url, stored) {
+    const bundled = bundledIconIdForUrl(url);
+    if (bundled) return bundledCatalogIcon(bundled);
+    if (stored && !/google\.com\/s2\/favicons/.test(stored)
+      && !/icons\.duckduckgo\.com/.test(stored)) return stored;
+    return faviconUrl(url) || stored || '';
+  }
+  // A page-declared favicon may replace a tab's icon only when it really
+  // belongs to that page's host and the site has no bundled icon.
+  // Sign-in pages (accounts.google.com generic G) must never overwrite
+  // the Gmail M / app icon.
+  function acceptPageFavicon(tabUrl, favicon) {
+    if (!favicon || bundledIconIdForUrl(tabUrl)) return false;
+    try {
+      const pageHost = new URL(tabUrl).hostname;
+      const favHost = new URL(favicon, tabUrl).hostname;
+      return favHost === pageHost || favHost.endsWith('.' + pageHost)
+        || pageHost.endsWith('.' + favHost);
+    } catch { return false; }
   }
   // Every catalog app ships a bundled 64px copy of its real site icon
   // (assets/catalog-icons/<id>.png, ~260KB for the whole catalog) so
   // Explore renders instantly and offline — never blank squares waiting
-  // on ~85 remote favicon requests.
+  // on remote favicon requests.
   function bundledCatalogIcon(catalogId) {
     return catalogId ? `../../assets/catalog-icons/${catalogId}.png` : '';
   }
   // Category glyph (SVG path, 24x24 stroke) shown while an icon loads and
-  // as the last-resort fallback. Never a letter, never blank.
+  // as the last-resort fallback. Never a letter, never blank, never a
+  // generic globe/white page: unknown categories get the Appcrate crate.
+  const APPCRATE_GLYPH = 'M4 9.5h16V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z M3 5.5A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5v4H3z M9.5 13h5';
   const CATEGORY_GLYPHS = {
     'Video': 'M8 5.5v13l11-6.5z',
     'AI': 'M12 3l1.8 5.7L19.5 10l-5.7 1.8L12 17.5l-1.8-5.7L4.5 10l5.7-1.3z',
@@ -159,7 +297,7 @@
     'Shopping & More': 'M4 5h2l2.4 11h9.8L20 8H7 M10 20a1 1 0 1 0 0 .01 M17 20a1 1 0 1 0 0 .01',
   };
   function categoryGlyph(category) {
-    return CATEGORY_GLYPHS[category] || 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z';
+    return CATEGORY_GLYPHS[category] || APPCRATE_GLYPH;
   }
   function prettyNameFromUrl(url) {
     const host = domainOf(url);
@@ -210,6 +348,8 @@
         openMode: item.openMode === 'tab' || item.openMode === 'window' ? item.openMode : null,
         bounds: isPlainObject(item.bounds) ? item.bounds : null,
         shortcutPath: typeof item.shortcutPath === 'string' ? item.shortcutPath : '',
+        temporary: !!item.temporary,
+        permissions: isPlainObject(item.permissions) ? item.permissions : {},
         createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
       });
     }
@@ -303,7 +443,7 @@
 <key>CFBundleName</key><string>${esc(name)}</string>
 <key>CFBundleDisplayName</key><string>${esc(name)}</string>
 <key>CFBundleIdentifier</key><string>${esc(bundleId)}</string>
-<key>CFBundleVersion</key><string>1.0.1</string>
+<key>CFBundleVersion</key><string>1.0.2</string>
 <key>CFBundleExecutable</key><string>launch</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -462,13 +602,243 @@
     return !!(tab && tab.thumbnail && tab.thumbnailUrl && tab.thumbnailUrl === tab.url);
   }
 
+
+  // ---- v1.0.2: open routing (exactly one app, exactly once) -----------
+  // Clicking Open/Show/Tab/Window or a desktop shortcut must focus the
+  // app if it is already open — in whatever window/tab it lives — and
+  // never spawn a second copy, Explore, or another app. Only explicit
+  // "new tab" actions (Ctrl/middle-click a link, duplicate, +, paste a
+  // link) pass forceNew.
+  function planOpenApp({ tabs, instanceId, mode, fromWinId, mainWinId, forceNew }) {
+    const mine = (tabs || []).filter((t) => t && t.instanceId === instanceId);
+    if (mine.length) {
+      const best = mine.slice().sort((a, b) =>
+        ((b.lastActiveAt || 0) - (a.lastActiveAt || 0)))[0];
+      if (!forceNew) return { action: 'focus', tabId: best.id, winId: best.winId };
+      // Explicit new tab (pasted link) in an already-open app: a tab in
+      // THAT app's window, after its current tab — never a new window.
+      if (mode === 'tab') return { action: 'new-tab', winId: best.winId, insertAfterId: best.id };
+    }
+    if (mode === 'tab') return { action: 'new-tab', winId: fromWinId || mainWinId || null };
+    return { action: 'new-window' };
+  }
+  // Boot routing: launched from an app shortcut (--app=<id>) means ONLY
+  // that app opens — no Explore window in front, no restored session
+  // resurrecting YouTube/whatever was open last time, no auto-open pile.
+  // A plain launch restores the session as before.
+  function planBoot({ appArgInstanceId, restoreSession, autoOpenIds }) {
+    if (appArgInstanceId) {
+      return { createMain: false, restore: false, autoOpen: [], openInstanceId: appArgInstanceId };
+    }
+    return {
+      createMain: true, restore: !!restoreSession,
+      autoOpen: Array.isArray(autoOpenIds) ? autoOpenIds.slice() : [], openInstanceId: null,
+    };
+  }
+
+  // ---- v1.0.2: site names that make sense ------------------------------
+  // "Muse — Your Personal AI Agent for ..." / "Suno | AI Music Generator"
+  // are page titles, not app names. Keep the name part before the tagline.
+  function cleanSiteName(title, url) {
+    let name = String(title || '').replace(/\s+/g, ' ').trim();
+    if (name.length > 20) {
+      const parts = name.split(/\s+[—–|·:]\s+|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+      if (parts.length > 1 && parts[0].length >= 2 && parts[0].length <= 32) name = parts[0];
+    }
+    if (!name || name.length > 40) {
+      const pretty = prettyNameFromUrl(url || '');
+      if (!name) name = pretty;
+      else if (name.length > 40) name = name.slice(0, 40).trim();
+    }
+    return name;
+  }
+
+  // ---- v1.0.2: paste a link, open the link ----------------------------
+  function parsePastedLink(text) {
+    if (typeof text !== 'string') return { ok: false };
+    const trimmed = text.trim();
+    if (!trimmed || trimmed.length > 4096) return { ok: false };
+    // A link inside a sentence ("watch this https://…") still counts.
+    const inText = trimmed.match(/https?:\/\/[^\s<>"']+/i);
+    const candidate = inText ? inText[0].replace(/[).,!?]+$/, '')
+      : (/^[^\s]+\.[a-z]{2,}([/?#][^\s]*)?$/i.test(trimmed) ? trimmed : null);
+    if (!candidate) return { ok: false };
+    const check = normalizeCustomUrl(candidate);
+    if (!check.ok) return { ok: false };
+    // normalizeCustomUrl drops the hash; a pasted link keeps its path,
+    // query AND hash (video timestamps etc.) exactly as pasted.
+    let url = check.url;
+    try { const u = new URL(candidate.includes('://') ? candidate : 'https://' + candidate); url = u.toString(); } catch { /* keep normalized */ }
+    return { ok: true, url, hostname: domainOf(url) };
+  }
+  // Host aliases: a youtu.be / m.youtube.com link belongs to the YouTube
+  // app; music.youtube.com belongs to YouTube Music when that is
+  // installed, otherwise YouTube. Exact host always beats a parent.
+  const HOST_ALIASES = {
+    'youtu.be': 'youtube.com', 'm.youtube.com': 'youtube.com',
+    'music.youtube.com': 'youtube.com', 'www.youtube-nocookie.com': 'youtube.com',
+    'm.facebook.com': 'facebook.com', 'mobile.twitter.com': 'x.com', 'twitter.com': 'x.com',
+    'old.reddit.com': 'reddit.com', 'm.twitch.tv': 'twitch.tv',
+    'open.spotify.com': 'spotify.com', 'play.spotify.com': 'spotify.com',
+    'gmail.com': 'mail.google.com', 'googlemail.com': 'mail.google.com',
+  };
+  function hostScore(linkHost, appHost) {
+    if (!linkHost || !appHost) return 0;
+    const l = linkHost.replace(/^www\./, ''); const a = appHost.replace(/^www\./, '');
+    if (l === a) return 100;
+    if (HOST_ALIASES[l] && HOST_ALIASES[l] === a) return 80;
+    if (l.endsWith('.' + a)) return 60;          // sub.domain -> domain app
+    if (a.endsWith('.' + l)) return 40;          // domain link -> sub app
+    const la = HOST_ALIASES[l]; const aa = HOST_ALIASES[a];
+    if (la && aa && la === aa) return 70;
+    if (la && la.endsWith('.' + a)) return 50;
+    return 0;
+  }
+  function matchInstalledForUrl(installed, url) {
+    const host = domainOf(url);
+    let best = null; let bestScore = 0;
+    for (const inst of installed || []) {
+      if (inst.temporary) continue;
+      const score = hostScore(host, domainOf(inst.url));
+      if (score > bestScore) { bestScore = score; best = inst; }
+    }
+    return bestScore > 0 ? best : null;
+  }
+  function matchCatalogForUrl(catalog, url) {
+    const host = domainOf(url);
+    let best = null; let bestScore = 0;
+    for (const entry of (catalog && catalog.APPS) || []) {
+      const score = hostScore(host, domainOf(entry.url));
+      if (score > bestScore) { bestScore = score; best = entry; }
+    }
+    return bestScore > 0 ? best : null;
+  }
+
+  // ---- v1.0.2: real shortcut icons (.ico / .icns containers) ----------
+  // Windows .lnk IconLocation must point at a .ico (or exe/dll). Pointing
+  // it at a .png is silently ignored and Explorer shows the blank white
+  // document icon — Haidar's screenshot. An .ico is a tiny container of
+  // PNGs (Vista+), one per size; build it from real resized PNGs.
+  function buildIco(entries) {
+    const list = (entries || []).filter((e) => e && e.png && e.png.length && e.size > 0)
+      .sort((a, b) => a.size - b.size);
+    if (!list.length) return null;
+    const header = 6 + list.length * 16;
+    let offset = header;
+    const parts = [];
+    const head = Buffer.alloc(header);
+    head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(list.length, 4);
+    list.forEach((e, i) => {
+      const at = 6 + i * 16;
+      head[at] = e.size >= 256 ? 0 : e.size;       // 0 means 256
+      head[at + 1] = e.size >= 256 ? 0 : e.size;
+      head[at + 2] = 0; head[at + 3] = 0;
+      head.writeUInt16LE(1, at + 4);               // planes
+      head.writeUInt16LE(32, at + 6);              // bits per pixel
+      head.writeUInt32LE(e.png.length, at + 8);
+      head.writeUInt32LE(offset, at + 12);
+      offset += e.png.length;
+      parts.push(Buffer.from(e.png));
+    });
+    return Buffer.concat([head, ...parts]);
+  }
+  function icoSizes(buf) {
+    if (!buf || buf.length < 6 || buf.readUInt16LE(0) !== 0 || buf.readUInt16LE(2) !== 1) return [];
+    const count = buf.readUInt16LE(4); const sizes = [];
+    for (let i = 0; i < count; i++) {
+      const at = 6 + i * 16;
+      if (at + 16 > buf.length) break;
+      sizes.push(buf[at] === 0 ? 256 : buf[at]);
+    }
+    return sizes;
+  }
+  // macOS bundle icon: .icns container of PNGs (icon.png alone is ignored
+  // by Finder, same blank-icon bug as Windows).
+  const ICNS_TYPES = { 16: 'icp4', 32: 'icp5', 64: 'icp6', 128: 'ic07', 256: 'ic08', 512: 'ic09', 1024: 'ic10' };
+  function buildIcns(entries) {
+    const list = (entries || []).filter((e) => e && e.png && e.png.length && ICNS_TYPES[e.size]);
+    if (!list.length) return null;
+    const total = 8 + list.reduce((n, e) => n + 8 + e.png.length, 0);
+    const head = Buffer.alloc(8);
+    head.write('icns', 0, 'ascii'); head.writeUInt32BE(total, 4);
+    const parts = [head];
+    for (const e of list) {
+      const h = Buffer.alloc(8);
+      h.write(ICNS_TYPES[e.size], 0, 'ascii'); h.writeUInt32BE(8 + e.png.length, 4);
+      parts.push(h, Buffer.from(e.png));
+    }
+    return Buffer.concat(parts);
+  }
+
+  // ---- v1.0.2: sites work as themselves -------------------------------
+  // A real Chrome user-agent for this platform/Chromium major. Stripping
+  // "Electron" tokens left a UA Google still treats as an embedded
+  // browser ("this browser may not be secure" on sign-in).
+  function chromeUserAgent(platform, chromeMajor) {
+    const major = String(chromeMajor || '131').replace(/\D/g, '') || '131';
+    const os = platform === 'win32' ? 'Windows NT 10.0; Win64; x64'
+      : platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7'
+        : 'X11; Linux x86_64';
+    return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+  }
+  // Sign-in / OAuth popups must stay real popups (same session, opener
+  // intact) or Google/Apple/Microsoft login never completes. Everything
+  // else a site tries to open becomes an Appcrate tab — never the
+  // external browser, never lost.
+  const AUTH_HOSTS = [
+    'accounts.google.com', 'accounts.youtube.com', 'login.microsoftonline.com',
+    'login.live.com', 'appleid.apple.com', 'www.facebook.com', 'discord.com',
+    'github.com', 'auth.openai.com', 'claude.ai', 'login.yahoo.com',
+  ];
+  function isAuthPopupUrl(url) {
+    try {
+      const u = new URL(url);
+      if (AUTH_HOSTS.includes(u.hostname)
+        && /(oauth|login|signin|sign-in|auth|dialog|checkpoint)/i.test(u.pathname + u.search)) return true;
+      return /(^|\.)accounts\./.test(u.hostname)
+        || /\/(oauth2?|openid|auth)(\/|$)/i.test(u.pathname);
+    } catch { return false; }
+  }
+  function windowOpenDecision({ url, disposition }) {
+    if (!/^https?:\/\//.test(url || '')) return 'external';
+    if (isAuthPopupUrl(url)) return 'popup';
+    if (disposition === 'background-tab') return 'background-tab';
+    // foreground-tab (Ctrl/middle-click, target=_blank), new-window
+    // (window.open) and default all become a tab in the same app window.
+    return 'tab';
+  }
+  // Permissions that make sense per app: quiet allows for things sites
+  // need to be themselves, a remembered prompt for camera/mic/location,
+  // notifications follow the user's switches.
+  function permissionDecision(permission, settings, inst) {
+    const saved = inst && inst.permissions && inst.permissions[permission];
+    if (saved === 'allow' || saved === 'deny') return saved;
+    switch (permission) {
+      case 'notifications':
+        return settings && settings.notifications && (!inst || inst.notifications) ? 'allow' : 'deny';
+      case 'fullscreen': case 'pointerLock': case 'clipboard-sanitized-write':
+      case 'window-management': case 'idle-detection':
+        return 'allow';
+      case 'media': case 'geolocation': case 'midi': case 'midiSysex':
+      case 'clipboard-read': case 'display-capture':
+        return 'prompt';
+      default:
+        return 'deny';
+    }
+  }
+
   return {
+    planOpenApp, planBoot, cleanSiteName, parsePastedLink, hostScore,
+    matchInstalledForUrl, matchCatalogForUrl, buildIco, icoSizes, buildIcns,
+    chromeUserAgent, isAuthPopupUrl, windowOpenDecision, permissionDecision,
     clampSurface, previewPosition, createSurfaceStack, recordHistoryEntry,
     updateHistoryTitle, searchHistory, paletteMatches, thumbnailIsFresh,
     MODES, STYLES, emptyUsage, sanitizeUsage, recordUsage, popularForYou, searchCatalog, INSTALL_STATES, installTransition, canDownload,
     linuxDesktopEntry, macInfoPlist, parseAppArg, DEFAULT_SETTINGS, migrateSettings, selectMode, selectStyle,
+    THEME_FRAME, THEME_BG, readableTextOn,
     resolveScheme, normalizeCustomUrl, domainOf, faviconUrl, originFaviconUrl,
     iconDomain, duckduckgoIconUrl, iconCandidates, bundledCatalogIcon, categoryGlyph,
+    bundledIconIdForUrl, pickIconCandidate, faviconForUrl, acceptPageFavicon, APPCRATE_GLYPH,
     prettyNameFromUrl, validateCatalog, sanitizeInstalled, clampZoom,
     partitionFor, parseBadgeCount, compareVersions, selectUpdateAsset,
   };

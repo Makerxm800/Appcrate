@@ -92,6 +92,266 @@ async function run(ctx) {
     return;
   }
 
+  if (process.env.APPCRATE_PROOF_THEME) {
+    // Real Light + Dark proof: same screens both modes (Explore, Settings,
+    // new tab, right-click menu), computed-color checks per surface, and
+    // exactly-one-selected in the picker. Default (no tint) is the
+    // default style; Graphite only when explicitly picked.
+    const W0 = mainW();
+    W0.win.webContents.on('console-message', (e, level, msg) => console.log('CHROME:', msg));
+    W0.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+    for (const [catalogId, name, url] of [
+      ['youtube', 'YouTube', 'https://www.youtube.com'],
+      ['discord', 'Discord', 'https://discord.com/app'],
+      ['chatgpt', 'ChatGPT', 'https://chatgpt.com'],
+    ]) ctx.installApp({ catalogId, name, url });
+    await waitFor('catalog', () => chromeJS(`document.querySelectorAll('#catalog-grid .card').length>10`));
+    await waitFor('icons painted', () => chromeJS(
+      `[...document.querySelectorAll('#popular-list .card-icon img')].every(i=>i.complete&&i.naturalWidth>0)`), 20000);
+    const surfaces = () => chromeJS(`(() => {
+      const lum = (rgb) => { const parts = String(rgb).match(/[0-9.]+/g);
+        if (!parts) return String(rgb); const [r,g,b] = parts.slice(0,3).map(Number)
+        .map((c) => { c /= 255; return c <= 0.03928 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4); });
+        return +(0.2126*r + 0.7152*g + 0.0722*b).toFixed(3); };
+      const bg = (sel) => { const n = document.querySelector(sel);
+        return n ? lum(getComputedStyle(n).backgroundColor) : null; };
+      return {
+        scheme: document.documentElement.dataset.scheme,
+        style: document.documentElement.dataset.style,
+        colorScheme: getComputedStyle(document.documentElement).colorScheme,
+        body: bg('body'), tabbar: bg('#tabbar'), home: bg('#home'),
+        card: bg('#library-grid .card'), chip: bg('#category-row .chip'),
+        searchBox: bg('#search-box'),
+        text: lum(getComputedStyle(document.body).color),
+        border: getComputedStyle(document.querySelector('#library-grid .card')).borderTopColor,
+        modesSelected: document.querySelectorAll('.mode-btn.selected').length,
+        stylesSelected: document.querySelectorAll('.style-btn.selected').length,
+        selectedStyle: (document.querySelector('.style-btn.selected') || {}).dataset?.style || null,
+        selectedMode: (document.querySelector('.mode-btn.selected') || {}).dataset?.mode || null,
+        styleChecksVisible: [...document.querySelectorAll('.style-check')]
+          .filter((n) => getComputedStyle(n).opacity === '1').length,
+        bodyBg: getComputedStyle(document.body).backgroundColor,
+        frameBg: getComputedStyle(document.querySelector('#tabbar')).backgroundColor,
+        modeOrder: [...document.querySelectorAll('.mode-btn')].map((b) => b.dataset.mode),
+      }; })()`);
+    moveMouse(4, 792);
+    checks.theme = {};
+    for (const mode of ['dark', 'light']) {
+      ctx.activateTab(W0, 'home');
+      ctx.setSettings({ mode, style: 'default' });
+      await waitFor(mode + ' applied', () =>
+        chromeJS(`document.documentElement.dataset.scheme === '${mode}'`));
+      await sleep(700);
+      checks.theme[mode + 'Explore'] = await surfaces();
+      await shot('41-explore-' + mode);
+      await chromeJS(`document.querySelector('#gear').click()`);
+      await sleep(800);
+      checks.theme[mode + 'Settings'] = await surfaces();
+      checks.theme[mode + 'Settings'].dialog = await chromeJS(
+        `getComputedStyle(document.querySelector('#settings')).backgroundColor`);
+      moveMouse(4, 792); await sleep(250);
+      await shot('42-settings-' + mode);
+      // Switch from inside Settings via the real button: must paint at once.
+      const other = mode === 'dark' ? 'light' : 'dark';
+      const t0 = Date.now();
+      await chromeJS(`document.querySelector('.mode-btn[data-mode="${other}"]').click()`);
+      checks.theme[mode + 'ToOtherMs'] = await waitFor('instant switch', async () =>
+        (await chromeJS(`document.documentElement.dataset.scheme`)) === other
+          ? Date.now() - t0 : null, 5000);
+      await chromeJS(`document.querySelector('.mode-btn[data-mode="${mode}"]').click()`);
+      await waitFor(mode + ' back', () =>
+        chromeJS(`document.documentElement.dataset.scheme === '${mode}'`));
+      await sleep(600);
+      await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
+      await sleep(500);
+      // New tab page in this mode.
+      await chromeJS(`document.querySelector('#new-tab').click()`);
+      await sleep(900);
+      checks.theme[mode + 'NewTab'] = await chromeJS(`(() => ({
+        visible: !document.querySelector('#newtab').hidden,
+        bg: getComputedStyle(document.querySelector('#newtab')).backgroundColor,
+        card: getComputedStyle(document.querySelector('.newtab-card')).backgroundColor,
+        search: getComputedStyle(document.querySelector('#newtab-search-box')).backgroundColor,
+      }))()`);
+      await shot('43-new-tab-' + mode);
+      // Back to Explore, right-click a My Apps card for the real menu.
+      ctx.activateTab(W0, 'home');
+      await sleep(700);
+      await chromeJS(`(() => { const card = document.querySelector('#library-grid .card');
+        const r = card.getBoundingClientRect();
+        card.dispatchEvent(new MouseEvent('contextmenu',
+          { bubbles: true, clientX: r.left + 70, clientY: r.top + 30 })); })()`);
+      await sleep(700);
+      checks.theme[mode + 'Menu'] = await chromeJS(`(() => { const m =
+        document.querySelector('#tab-menu');
+        return { visible: !m.hidden, bg: getComputedStyle(m).backgroundColor,
+          items: m.querySelectorAll('button').length }; })()`);
+      await shot('44-menu-' + mode);
+      await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+      await sleep(400);
+    }
+    // Every style in both modes: scheme token flips, border repaints.
+    checks.theme.styles = {};
+    for (const style of ['default', 'graphite', 'crimson', 'ocean', 'violet', 'sunset',
+      'forest', 'ice', 'rose', 'amber', 'meadow']) {
+      checks.theme.styles[style] = {};
+      for (const mode of ['dark', 'light']) {
+        ctx.setSettings({ mode, style });
+        await sleep(350);
+        checks.theme.styles[style][mode] = await surfaces();
+      }
+    }
+    ctx.setSettings({ mode: 'dark', style: 'default' });
+    fs.writeFileSync(path.join(outDir, 'checks.json'), JSON.stringify(checks, null, 2));
+    fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    console.log('THEME PROOF DONE', JSON.stringify(checks.theme.darkExplore),
+      JSON.stringify(checks.theme.lightExplore));
+    ctx.app.exit(0);
+    return;
+  }
+
+  if (process.env.APPCRATE_PROOF_ICONS) {
+    // Icon audit proof: Gmail installed the broken way (stale generic
+    // Google "G" stored as its icon, like Haidar's) must still show the
+    // real Gmail M in My Apps, tab, address bar, palette, history, new
+    // tab and its generated shortcut .ico. Same for the other Google
+    // apps; Muse/Suno custom apps get their real fetched icons.
+    const W0 = mainW();
+    W0.win.webContents.on('console-message', (e, level, msg) => console.log('CHROME:', msg));
+    W0.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+    const genericG = 'data:image/png;base64,'
+      + fs.readFileSync(path.join(__dirname, '..', 'assets', 'catalog-icons', 'google-docs.png')).toString('base64');
+    const gmail = ctx.installApp({ catalogId: 'gmail', name: 'Gmail', url: 'https://mail.google.com' }).instance;
+    gmail.icon = genericG; // the stale wrong icon from before the fix
+    for (const [catalogId, name, url] of [
+      ['youtube', 'YouTube', 'https://www.youtube.com'],
+      ['gemini', 'Gemini', 'https://gemini.google.com'],
+      ['google-drive', 'Google Drive', 'https://drive.google.com'],
+      ['google-docs', 'Google Docs', 'https://docs.google.com'],
+      ['google-calendar', 'Google Calendar', 'https://calendar.google.com'],
+      ['google-maps', 'Google Maps', 'https://maps.google.com'],
+      ['google-translate', 'Google Translate', 'https://translate.google.com'],
+      ['google-meet', 'Google Meet', 'https://meet.google.com'],
+      ['telegram', 'Telegram Web', 'https://web.telegram.org'],
+    ]) ctx.installApp({ catalogId, name, url });
+    ctx.installApp({ name: 'Muse', url: 'https://muse.ai/', icon: '' });
+    ctx.installApp({ name: 'Suno', url: 'https://suno.com/', icon: '' });
+    ctx.recordHistory('https://mail.google.com/mail/u/0/#inbox', 'Inbox - Gmail',
+      { instanceId: gmail.instanceId, favicon: 'https://www.google.com/s2/favicons?domain=gmail.com&sz=128' });
+    ctx.pushAppState();
+    await waitFor('catalog', () => chromeJS(`document.querySelectorAll('#catalog-grid .card').length>10`));
+    await sleep(1500);
+    const auditDom = () => chromeJS(`(() => {
+      const imgs = [...document.querySelectorAll('img')];
+      return {
+        totalImgs: imgs.length,
+        blankSrc: imgs.filter((i) => !i.getAttribute('src')).length,
+        brokenVisible: imgs.filter((i) => i.offsetParent && i.complete && i.naturalWidth === 0).length,
+        uiIcons: document.querySelectorAll('.app-icon').length,
+        gmailCardIcon: (() => { const card = [...document.querySelectorAll('#library-grid .card')]
+          .find((c) => c.querySelector('.card-name span')?.textContent === 'Gmail');
+          const img = card && card.querySelector('.card-icon img');
+          return img ? { src: img.getAttribute('src'), loaded: img.complete && img.naturalWidth > 0 } : null; })(),
+        myAppsIcons: [...document.querySelectorAll('#library-grid .card')].map((c) => ({
+          name: c.querySelector('.card-name span')?.textContent,
+          src: (c.querySelector('.card-icon img') || {}).src?.split('/').slice(-2).join('/'),
+          loaded: !!c.querySelector('.card-icon img.loaded'),
+        })),
+        categoryChips: [...document.querySelectorAll('#category-row .chip')]
+          .map((c) => ({ text: c.textContent.trim(), icon: !!c.querySelector('.app-icon') })),
+      }; })()`);
+    checks.icons = {};
+    for (const mode of ['dark', 'light']) {
+      ctx.activateTab(W0, 'home');
+      ctx.setSettings({ mode, style: 'default' });
+      await waitFor(mode, () => chromeJS(`document.documentElement.dataset.scheme === '${mode}'`));
+      await sleep(900);
+      checks.icons[mode + 'Explore'] = await auditDom();
+      await shot('45-icons-explore-' + mode);
+      // Settings: every row carries an icon.
+      await chromeJS(`document.querySelector('#gear').click()`);
+      await sleep(800);
+      checks.icons[mode + 'Settings'] = await chromeJS(`(() => ({
+        rows: document.querySelectorAll('#settings-body .setting-row').length,
+        rowIcons: document.querySelectorAll('#settings-body .setting-icon .app-icon').length,
+        sectionIcons: document.querySelectorAll('#settings-body .section-head .app-icon').length,
+        storageIcons: [...document.querySelectorAll('#settings-body .storage-row img')]
+          .map((i) => i.getAttribute('src')),
+      }))()`);
+      await shot('46-icons-settings-' + mode);
+      await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
+      await sleep(400);
+    }
+    ctx.setSettings({ mode: 'dark', style: 'default' });
+    // Gmail tab: favicon + address icon stay the bundled M even though
+    // the page itself is a sign-in redirect with a generic favicon.
+    const opened = ctx.openApp(gmail.instanceId, 'tab', W0.id);
+    const gmailTab = ctx.tabs.get(opened.tabId);
+    await sleep(3500);
+    checks.icons.gmailTab = {
+      favicon: gmailTab.favicon, title: gmailTab.title, url: gmailTab.url,
+      dom: await chromeJS(`(() => {
+        const tab = [...document.querySelectorAll('#tabstrip .tab')]
+          .find((t) => /gmail|inbox|google/i.test(t.textContent));
+        return {
+          tabIcon: tab ? tab.querySelector('img.fav').getAttribute('src') : null,
+          addressIcon: document.querySelector('#address-icon').getAttribute('src'),
+        }; })()`),
+    };
+    await shot('47-icons-gmail-tab');
+    // Palette search "gmail" + history: bundled M, not generic G.
+    await chromeJS(`document.querySelector('#palette-btn').click()`);
+    await sleep(600);
+    await chromeJS(`(() => { const i = document.querySelector('#palette-input');
+      i.value = 'gmail'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await sleep(900);
+    checks.icons.palette = await chromeJS(`[...document.querySelectorAll('.palette-item')]
+      .map((n) => ({ title: n.querySelector('.t').textContent,
+        icon: n.querySelector('img').getAttribute('src') }))`);
+    await shot('48-icons-palette-gmail');
+    await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await sleep(400);
+    await chromeJS(`document.querySelector('#history-btn').click()`);
+    await sleep(900);
+    checks.icons.history = await chromeJS(`[...document.querySelectorAll('.history-item')]
+      .map((n) => ({ title: n.querySelector('.t').textContent,
+        icon: n.querySelector('img').getAttribute('src') }))`);
+    await shot('49-icons-history');
+    await chromeJS(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
+    await sleep(400);
+    // New tab page cards.
+    ctx.activateTab(W0, 'home');
+    await chromeJS(`document.querySelector('#new-tab').click()`);
+    await sleep(1000);
+    checks.icons.newTab = await chromeJS(`[...document.querySelectorAll('.newtab-card')]
+      .map((c) => ({ name: c.querySelector('.newtab-card-name').textContent,
+        icon: (c.querySelector('.card-icon img') || {}).src?.split('/').slice(-2).join('/') }))`);
+    await shot('50-icons-new-tab');
+    // Shortcut icon files: refresh Gmail (stale generic) + YouTube +
+    // Telegram, then copy generated PNG/ICO out for the sheet.
+    const refresh = await ctx.refreshIcons(null);
+    checks.icons.refresh = refresh;
+    checks.icons.shortcutFiles = {};
+    for (const inst of ctx.state.installed) {
+      const paths = ctx.iconPaths(inst);
+      const slug = inst.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      if (fs.existsSync(paths.png)) fs.copyFileSync(paths.png, path.join(outDir, 'shortcut-' + slug + '.png'));
+      if (fs.existsSync(paths.ico)) fs.copyFileSync(paths.ico, path.join(outDir, 'shortcut-' + slug + '.ico'));
+      checks.icons.shortcutFiles[inst.name] = {
+        png: fs.existsSync(paths.png) ? fs.statSync(paths.png).size : 0,
+        ico: fs.existsSync(paths.ico) ? fs.statSync(paths.ico).size : 0,
+        icns: fs.existsSync(paths.icns) ? fs.statSync(paths.icns).size : 0,
+        iconIsBundledData: !!inst.catalogId,
+      };
+    }
+    fs.writeFileSync(path.join(outDir, 'checks.json'), JSON.stringify(checks, null, 2));
+    fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    console.log('ICONS PROOF DONE', JSON.stringify(checks.icons.gmailTab),
+      JSON.stringify(checks.icons.darkExplore.gmailCardIcon));
+    ctx.app.exit(0);
+    return;
+  }
+
   // Window placement for clean captures / screen recording.
   const W = mainW();
   ctx.setSettings({ mode: 'dark', style: 'violet' });
@@ -231,6 +491,7 @@ async function run(ctx) {
   // background; reload and get it playing again so proof shots show the
   // real thing, never an error page.
   async function ensureYoutubePlaying(tab) {
+    if (!tab.view) { ctx.activateTab(W, tab.id); await sleep(2500); } // wake sleeping tab
     const state = () => tab.view.webContents.executeJavaScript(`(() => {
       const v = document.querySelector('video');
       const err = /Something went wrong/.test(document.body ? document.body.innerText : '');
@@ -419,7 +680,7 @@ async function run(ctx) {
   await chromeJS(`document.querySelector('#gear').click()`);
   await sleep(900);
   await shot('08-settings-dark');
-  await chromeJS(`[...document.querySelectorAll('.mode-btn')].find(b=>b.textContent==='Light').click()`);
+  await chromeJS(`document.querySelector('.mode-btn[data-mode="light"]').click()`);
   await waitFor('light scheme applied', () =>
     chromeJS(`document.documentElement.dataset.scheme === 'light'`));
   await sleep(1600); // theme transition must finish before the shot
@@ -482,7 +743,7 @@ async function run(ctx) {
   const extraTabs = [];
   for (let i = 0; i < 7; i++) {
     const inst = [gemInst, discordInst, ytInst][i % 3];
-    const opened = ctx.openApp(inst.instanceId, 'tab', W.id);
+    const opened = ctx.openApp(inst.instanceId, 'tab', W.id, { forceNew: true }); // explicit new tabs; plain Open focuses
     if (opened.tabId) extraTabs.push(opened.tabId);
     await sleep(250);
   }
@@ -605,8 +866,209 @@ async function run(ctx) {
   await sleep(700);
   await ensureYoutubePlaying(ytTab);
 
+
+  // --- v1.0.2: Haidar's PC-test bugs, proven in the real app ---
+  // Explore sections: installed apps only in My Apps, no repeats.
+  ctx.activateTab(W, 'home');
+  await sleep(900);
+  await chromeJS(`document.querySelector('#home').scrollTop = 0`);
+  await sleep(500);
+  checks.exploreSections = await chromeJS(`(() => {
+    const names = (sel) => [...document.querySelectorAll(sel)].map(n => n.textContent.trim());
+    return {
+      myApps: names('#library-grid .card-name span:first-child'),
+      popular: names('#popular-list .card-name span:first-child'),
+      forYouVisible: document.querySelector('#foryou-section').style.display !== 'none',
+      forYou: names('#foryou-list .card-name span:first-child'),
+      catalogCount: document.querySelector('#catalog-count').textContent,
+    };
+  })()`);
+  await shot('32-explore-sections');
+
+  // Custom site (muse.ai) + open routing: exactly one Muse, focused.
+  const museRes = await ctx.downloadApp(null, {
+    key: 'custom:https://muse.ai/', name: 'Muse — Your Personal AI Agent for everyone',
+    url: 'https://muse.ai/', icon: '',
+  });
+  const museInst = museRes.instance;
+  checks.museInstalled = { ok: museRes.ok, name: museInst && museInst.name, shortcut: museRes.shortcut };
+  const museOpen = ctx.openApp(museInst.instanceId, 'window');
+  const museW = ctx.windows.get(museOpen.winId);
+  museW.win.setBounds({ x: 70, y: 30, width: 1100, height: 720 });
+  const museTab = ctx.tabs.get(museOpen.tabId);
+  await waitFor('muse loaded', () => museTab.view && !museTab.loading && museTab.title.length > 2, 45000)
+    .catch(() => null);
+  checks.musePage = await waitFor('muse page painted', async () => {
+    const st = await museTab.view.webContents.executeJavaScript(
+      `({ text: (document.body.innerText || '').slice(0, 200), len: (document.body.innerText || '').length })`)
+      .catch(() => null);
+    return st && st.len > 20 ? st : null;
+  }, 45000).catch(() => ({ len: 0 }));
+  await sleep(1500);
+  const tabsBefore = ctx.tabs.size; const winsBefore = ctx.windows.size;
+  const againTab = ctx.openApp(museInst.instanceId, 'tab', W.id);
+  const againWin = ctx.openApp(museInst.instanceId, 'window');
+  checks.openRouting = {
+    focusedTab: againTab.focused === true && againTab.tabId === museTab.id,
+    focusedWindow: againWin.focused === true && againWin.tabId === museTab.id,
+    tabsUnchanged: ctx.tabs.size === tabsBefore,
+    windowsUnchanged: ctx.windows.size === winsBefore,
+    museTitle: museTab.title, museUrl: museTab.url,
+  };
+  // muse.ai itself renders blank through this VM's proxy (title/icon
+  // load, page body does not) — routing above is proven on Muse, and
+  // the custom-app window shot uses Wikipedia so proof shows a real
+  // loaded custom site instead of a blank page.
+  const wikiRes = await ctx.downloadApp(null, {
+    key: 'custom:https://en.wikipedia.org/', name: 'Wikipedia — The Free Encyclopedia',
+    url: 'https://en.wikipedia.org/', icon: '',
+  });
+  const wikiOpen = ctx.openApp(wikiRes.instance.instanceId, 'window');
+  const wikiW = ctx.windows.get(wikiOpen.winId);
+  wikiW.win.setBounds({ x: 70, y: 30, width: 1100, height: 720 });
+  const wikiTab = ctx.tabs.get(wikiOpen.tabId);
+  checks.customWindow = await waitFor('wikipedia painted', async () => {
+    const st = await wikiTab.view.webContents.executeJavaScript(
+      `({ title: document.title, len: (document.body.innerText || '').length })`).catch(() => null);
+    return st && st.len > 200 ? st : null;
+  }, 45000).catch(() => ({ len: 0 }));
+  await sleep(1200);
+  await shot('33-custom-app-window', wikiW);
+  wikiW.win.close();
+  await sleep(600);
+
+  // Paste a YouTube link: opens as a new tab in the YouTube app.
+  const ytTabsBefore = [...ctx.tabs.values()].filter(t => t.instanceId === ytInst.instanceId).length;
+  const pasted = ctx.openPastedLink('https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=5s', W.id);
+  await sleep(3500);
+  const pasteTab = ctx.tabs.get(pasted.tabId);
+  checks.pasteLink = {
+    ok: pasted.ok, appName: pasted.appName,
+    newTabInYoutube: [...ctx.tabs.values()].filter(t => t.instanceId === ytInst.instanceId).length === ytTabsBefore + 1,
+    url: pasteTab && pasteTab.url, title: pasteTab && pasteTab.title,
+  };
+  await shot('34-paste-link-youtube-tab');
+  // window.open / target=_blank from inside the site: another tab, same app.
+  const tabsBeforeOpen = ctx.tabs.size;
+  await pasteTab.view.webContents.executeJavaScript(
+    `window.open('https://www.youtube.com/watch?v=dQw4w9WgXcQ', '_blank')`).catch(() => null);
+  await sleep(2500);
+  checks.newTabFromLink = {
+    tabsGrewByOne: ctx.tabs.size === tabsBeforeOpen + 1,
+    sameApp: [...ctx.tabs.values()].some(t => t.url.includes('dQw4w9WgXcQ') && t.instanceId === ytInst.instanceId),
+  };
+  await shot('35-new-tab-from-link');
+  // Paste an unknown site: choice first, open-once is temporary.
+  const unknown = ctx.openPastedLink('https://example.com/', W.id);
+  const once = ctx.openPastedLink('https://example.com/', W.id, 'once');
+  await sleep(1800);
+  checks.pasteUnknown = { needsChoice: unknown.needsChoice === true, onceOk: once.ok, temporary: once.temporary === true };
+  const onceTab = ctx.tabs.get(once.tabId);
+  if (onceTab) ctx.destroyTab(onceTab, { recordClosed: false });
+  await sleep(400);
+  checks.pasteUnknown.temporaryGone = !ctx.state.installed.some(a => a.temporary);
+
+  // Refresh icons: real .ico/.icns/.png generated + shortcut rewritten.
+  const refreshYt = await ctx.refreshIcons(ytInst.instanceId);
+  const refreshMuse = await ctx.refreshIcons(museInst.instanceId);
+  const core2 = require('./core');
+  const iconInfo = (inst) => {
+    const paths = ctx.iconPaths(inst);
+    return {
+      png: fs.existsSync(paths.png), icns: fs.existsSync(paths.icns),
+      icoSizes: fs.existsSync(paths.ico) ? core2.icoSizes(fs.readFileSync(paths.ico)) : [],
+      shortcutPath: inst.shortcutPath,
+      shortcutIconLine: inst.shortcutPath && fs.existsSync(inst.shortcutPath)
+        ? (fs.readFileSync(inst.shortcutPath, 'utf8').match(/^Icon=.*$/m) || [''])[0] : '',
+    };
+  };
+  checks.refreshIcons = { yt: refreshYt, muse: refreshMuse, youtube: iconInfo(ytInst), muse: iconInfo(museInst) };
+  // Copy generated icons out for the shortcut-icon proof sheet.
+  for (const inst of [ytInst, museInst]) {
+    const paths = ctx.iconPaths(inst);
+    if (fs.existsSync(paths.png)) fs.copyFileSync(paths.png, path.join(outDir, 'icon-' + inst.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png'));
+    if (fs.existsSync(paths.ico)) fs.copyFileSync(paths.ico, path.join(outDir, 'icon-' + inst.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.ico'));
+  }
+
+  // Google sign-in as itself: real Chrome UA, sign-in page not blocked.
+  const gTab = ctx.createTab(W, { instanceId: ytInst.instanceId,
+    url: 'https://accounts.google.com/signin/v2/identifier?service=youtube' });
+  await waitFor('google signin', () => gTab.view && !gTab.loading, 45000).catch(() => null);
+  await sleep(2500);
+  checks.googleSignin = await gTab.view.webContents.executeJavaScript(`(() => ({
+    ua: navigator.userAgent, title: document.title,
+    blocked: /may not be secure|browser or app may not be secure/i.test(document.body.innerText || ''),
+    hasEmailField: !!document.querySelector('input[type="email"]'),
+  }))()`).catch((e) => ({ error: String(e) }));
+  await shot('38-google-signin');
+
+  // Settings: Refresh app icons + short About (scroll to the bottom).
+  ctx.activateTab(W, 'home');
+  await sleep(600);
+  await chromeJS(`document.querySelector('#gear').click()`);
+  await sleep(900);
+  await chromeJS(`(() => {
+    const btn=[...document.querySelectorAll('#settings-body button')].find(b=>b.textContent==='Refresh icons');
+    if (btn) btn.scrollIntoView({block:'center'});
+  })()`);
+  await sleep(700);
+  await shot('36-settings-refresh-icons');
+  await chromeJS(`(() => { const b=document.querySelector('#settings-body'); b.scrollTop=b.scrollHeight; })()`);
+  await sleep(700);
+  checks.settingsAbout = await chromeJS(`(() => ({
+    hasRefresh: [...document.querySelectorAll('#settings-body button')].some(b => b.textContent === 'Refresh icons'),
+    aboutText: (document.querySelector('.about-row') || {}).textContent || '',
+    oldWallGone: !document.querySelector('#settings-body').textContent.includes('Services marked DRM may refuse'),
+  }))()`);
+  await shot('36b-settings-about');
+  await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
+  await sleep(500);
+
+  // New tab page via the real + button: same window, search/paste/apps.
+  const winsBeforePlus = ctx.windows.size;
+  await chromeJS(`document.querySelector('#new-tab').click()`);
+  await sleep(1100);
+  checks.newTabPage = await chromeJS(`(() => ({
+    visible: !document.querySelector('#newtab').hidden,
+    search: !!document.querySelector('#newtab-search'),
+    myApps: document.querySelectorAll('#newtab-apps .newtab-card').length,
+    popular: document.querySelectorAll('#newtab-popular .newtab-card').length,
+    activeTab: document.querySelector('#tabstrip .tab.active .tab-title')?.textContent,
+  }))()`);
+  checks.newTabPage.noExtraWindow = ctx.windows.size === winsBeforePlus;
+  await shot('39-new-tab-page');
+  await chromeJS(`(() => {
+    const i=document.querySelector('#newtab-search');
+    i.value='https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+    i.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await sleep(600);
+  checks.newTabPage.pasteOffer = await chromeJS(
+    `!document.querySelector('#newtab-paste').hidden && document.querySelector('#newtab-paste').textContent.includes('YouTube')`);
+  await shot('40-new-tab-paste-link');
+
+  // Install audit: one engine, throwaway app installs with shortcut +
+  // icon + own profile, uninstall path removes shortcut files.
+  const tg = await ctx.downloadApp(null, { key: 'catalog:telegram', catalogId: 'telegram',
+    name: 'Telegram Web', url: 'https://web.telegram.org' });
+  const tgInst = tg.instance;
+  const tgPaths = ctx.iconPaths(tgInst);
+  checks.installFlow = {
+    ok: tg.ok, shortcutOk: !!(tg.shortcut && tg.shortcut.ok),
+    shortcutPath: tgInst.shortcutPath,
+    shortcutExists: !!(tgInst.shortcutPath && fs.existsSync(tgInst.shortcutPath)),
+    desktopCopy: fs.existsSync(path.join(process.env.HOME, 'Desktop',
+      'appcrate-' + tgInst.instanceId + '.desktop')),
+    icoSizes: fs.existsSync(tgPaths.ico) ? require('./core').icoSizes(fs.readFileSync(tgPaths.ico)) : [],
+    profilePartition: require('./core').partitionFor(tgInst.instanceId),
+  };
+  ctx.removeShortcut(tgInst);
+  checks.installFlow.shortcutRemoved = !(tgInst.shortcutPath && fs.existsSync(tgInst.shortcutPath));
+  ctx.state.installed = ctx.state.installed.filter(a => a.instanceId !== tgInst.instanceId);
+  ctx.pushAppState();
+
   // --- YouTube in its own window, playing ---
-  const winOpen = ctx.openApp(ytInst.instanceId, 'window');
+  const winOpen = ctx.openApp(ytInst.instanceId, 'window', null, { forceNew: true }); // explicit 2nd window for the shot; plain Open focuses (checked above)
   const appW = ctx.windows.get(winOpen.winId);
   appW.win.setBounds({ x: 90, y: 40, width: 1100, height: 720 });
   const winTab = ctx.tabs.get(winOpen.tabId);

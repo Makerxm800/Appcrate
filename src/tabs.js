@@ -112,6 +112,10 @@
     if (!raw || raw.version !== 1 || !Array.isArray(raw.windows)) return [];
     const valid = validInstanceIds ? new Set(validInstanceIds) : null;
     const out = [];
+    // v1.0.2: a saved session can never resurrect the same app page
+    // twice (the "it opened 2 apps" bug) or two main/Explore windows.
+    const seenPages = new Set();
+    let seenMain = false;
     for (const w of raw.windows) {
       if (!w || !Array.isArray(w.tabs)) continue;
       const groups = Array.isArray(w.groups)
@@ -123,15 +127,19 @@
       const groupIds = new Set(groups.map((g) => g.id));
       const tabs = w.tabs
         .filter((t) => t && typeof t.url === 'string' && /^https?:\/\//.test(t.url)
-          && (!valid || valid.has(t.instanceId)))
+          && (!valid || valid.has(t.instanceId))
+          && !seenPages.has(t.instanceId + '|' + t.url)
+          && seenPages.add(t.instanceId + '|' + t.url))
         .map((t) => ({
           instanceId: t.instanceId, url: t.url, title: String(t.title || ''),
           pinned: !!t.pinned, muted: !!t.muted,
           groupId: groupIds.has(t.groupId) ? t.groupId : null,
         }));
       if (!tabs.length) continue;
+      const isMain = !!w.isMain && !seenMain;
+      if (isMain) seenMain = true;
       out.push({
-        isMain: !!w.isMain, bounds: w.bounds || null, groups, tabs,
+        isMain, bounds: w.bounds || null, groups, tabs,
         activeIndex: Math.min(Math.max(0, w.activeIndex | 0), tabs.length - 1),
       });
     }

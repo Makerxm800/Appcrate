@@ -26,13 +26,15 @@ contextBridge.exposeInMainWorld('appcrate', {
   storageInfo: () => ipcRenderer.invoke('storage-info'),
   clearCache: (instanceId) => ipcRenderer.invoke('clear-cache', instanceId),
   resetUsage: () => ipcRenderer.invoke('reset-usage'),
+  refreshIcons: (instanceId) => ipcRenderer.invoke('refresh-icons', instanceId || null),
+  openPastedLink: (text, choice) => ipcRenderer.invoke('open-pasted-link', { text, choice: choice || null }),
   send: (channel, payload) => {
     const allowed = ['content-bounds', 'tab-activate', 'tab-close', 'tab-reorder',
       'tab-action', 'split-ratio', 'nav', 'find', 'palette-open', 'window-control', 'open-external', 'usage-search', 'chrome-overlay', 'history-open'];
     if (allowed.includes(channel)) ipcRenderer.send(channel, payload);
   },
   on: (channel, fn) => {
-    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress', 'toast'];
+    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress', 'toast', 'paste-choice'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (e, payload) => fn(payload));
   },
 });
