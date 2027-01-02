@@ -12,18 +12,37 @@ the same service? Install it twice; each copy stays signed in separately.
 
 - **Explore 71 popular apps** — Most popular ranked list, plus Popular for you learned locally from what you install and open — video, AI, chat, mail, music, news, shopping — plus
   **Add website** for anything else, with the site's real icon fetched for you
-- **Download this app** — real install with progress, its own shortcut on your PC, and a warning before downloading if your disk is low on space
-- **Own window or tabs** — your choice per app. Tabs are better than a
-  browser's: named color **groups** that save and restore, **split view**,
-  **sleeping tabs** that free RAM (never while audio/video plays), pin, mute,
-  duplicate, reopen closed, drag to reorder, hover previews, and a
+- **Download this app** — real install with progress, its own shortcut on
+  your PC with the site's real icon (Desktop + Start Menu on Windows),
+  its own profile/login and taskbar identity, and a warning before
+  downloading if your disk is low on space. One Appcrate engine runs
+  every app — not a separate program per app. Icons look blank?
+  Settings → **Refresh app icons** repairs them
+- **Own window or tabs** — your choice per app. Opening an app that is
+  already running just shows it, never a second copy. Tabs are better
+  than a browser's: a **new tab page** (+ / Ctrl+T) with search and
+  paste-a-link, Ctrl/middle-click any link for a new tab of the same
+  site, named color **groups** that save and restore, **split view**,
+  **sleeping tabs** that free RAM (never while audio/video plays), pin,
+  mute, duplicate, reopen closed, drag to reorder, hover previews, and a
   **Ctrl+K palette** searching open tabs, apps and history
+- **Paste a link** — Ctrl+V a YouTube (or any) link in Explore, search
+  or the new tab page and it opens in that app as a new tab; unknown
+  sites offer add-as-app or open-once
 - **Separate login per app** — every installed app has its own isolated
   session, in tab mode and window mode alike
-- **YouTube plays for real** — video, fullscreen, mini player always-on-top
-- **Themes** — Dark / Light / Device, plus optional styles that repaint the
-  whole window including its frame and borders; window controls follow the
-  theme too (native themed overlay on Windows, traffic lights on macOS)
+- **YouTube and Google sign-in work as themselves** — video, fullscreen,
+  mini player always-on-top, real sign-in popups in the app's own login
+- **Real Dark / Light / Device** — pick it in Settings (preview cards, one
+  tap, instant, no reload): Explore, My Apps, tabs, toolbar, new tab page,
+  Settings, menus, search, history, dialogs, toasts, scrollbars and the
+  window frame all go genuinely dark or genuinely light, Device follows
+  your system live, and your choice is there from the first frame next
+  launch. The default style is **Default** — real neutral Dark/Light with
+  no tint; Graphite and the other optional styles repaint borders and
+  frame too, in both modes, only when you pick one;
+  window controls follow (native themed overlay on Windows, traffic
+  lights on macOS)
 - **Original icons** — one icon set drawn for Appcrate, no emoji; layout
   adapts at every window size and Settings/search/history open on top of
   any web page

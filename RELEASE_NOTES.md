@@ -1,20 +1,23 @@
-Appcrate 1.0.1 — layout, preview, search/history/Settings, hover, right-click and tab fixes.
+Appcrate 1.0.2 — opens exactly the app you clicked, real shortcut icons, paste-a-link, new tab page, real Light + Dark.
 
-- Layout that resizes every way: Explore/My Apps cards adapt at small, medium, large and maximized sizes — app names like YouTube and WhatsApp Web no longer truncate, category text never wraps under the Download button, and buttons wrap cleanly instead of overlapping
-- Tab hover preview fixed: shows a real captured thumbnail of that exact page (or an honest icon/title card while a tab is sleeping or loading), clamped inside the window, smooth fade/scale, hides on leave
-- Settings, Ctrl+K search and history now work over web pages: they open fully visible on top of YouTube or any site instead of being clipped behind the page
-- Search remade: Ctrl+K finds open tabs, My Apps, downloadable apps and history, with keyboard navigation; new History (Ctrl+H and the clock button) records real page titles and reopens pages in the app/login they came from, searchable and clearable
-- Mouse hover everywhere: clear smooth hover, active and keyboard-focus states on buttons, cards, tabs, menus, toggles and rows in Dark and Light, with tooltips on icon buttons
-- Right-click remade: full animated menus with icons for tabs (pin/mute/duplicate/2nd account/split/sleep/copy address/close others/reopen…), groups, catalog and My Apps cards, the address bar and history — clamped to the window, keyboard Esc/arrows, click-outside closes
-- Tabs redesigned: animated open/close/switch, clear tab X that fades in on hover/active with red hover (no spin), audio mute button on the tab, sleeping indicator, many-tabs overflow with a search chip, middle-click close, Ctrl+W animated close
-- Window controls like Pinloom: on Windows the native themed − □ × overlay (equal hit areas, red X hover, maximize/restore swap, frame follows your theme), macOS traffic lights, equal custom controls on Linux — exactly one set
-- Original Appcrate icons: one icon set drawn for Appcrate (voice/mic, mute, search, gear, pin, history, split, sleep and 45 in total), same stroke and squarish corners, repainting with every theme — no emoji
-- Group naming and confirm dialogs fixed (they used browser prompts Electron cannot show)
+- **One app, once**: Open / Show / Tab / Window and desktop shortcuts now focus the app if it is already running — never a second copy, never Explore or another app (like YouTube) opening with it. A shortcut launch opens only that app: no Explore window in front, no old session resurrecting other apps
+- **More tabs of a site**: Ctrl/middle-click a YouTube video (or any link) opens it in a new tab of the same app and login; normal click stays in place; right-click a link for new tab / background tab / new window / copy; `target=_blank` and `window.open` stay inside Appcrate tabs. Duplicate tab is in the tab menu
+- **New tab page**: the **+** button and Ctrl+T open a new tab page in the same window — search, paste a link, your apps, popular downloads. Right-click **+** for another tab of the current site or duplicate. Never a blank tab, never an extra Explore window
+- **Paste a link anywhere**: Ctrl+V in Explore, the new tab page, search (Ctrl+K) or Add website — a YouTube link opens as a new tab in your YouTube app, a link for an app you have opens in that app, anything else offers "Add as app & open" or "Open once"
+- **Gmail icon fixed, every icon checked**: Gmail shows its real multicolour M everywhere — Explore, My Apps, tab, address bar, search (Ctrl+K), history, new tab page and its desktop shortcut. It could show the generic Google "G" before, because favicon services return that generic mark for Gmail (and Google Docs/Calendar) and a sign-in page could overwrite the tab icon. Known sites now always use their bundled real icon, generic substitutes are never fetched, and no icon surface can render blank — the fallback is always the Appcrate icon. All 71 catalog icons, the other Google apps (YouTube, Gemini, Drive, Docs, Calendar, Maps, Translate, Meet), Settings rows, menus, tray and installer icons were audited in Dark and Light
+- **Real shortcut icons**: Windows shortcuts now carry a real multi-size `.ico` of the site's icon (they pointed at a PNG before, which Windows ignores — the blank white document icon), with Desktop + Start Menu entries and per-app taskbar identity/icon. macOS bundles get a real `.icns`. New **Refresh app icons** button in Settings, plus per-app "Refresh icon & shortcut", refetches icons and rewrites shortcuts if they ever look blank or wrong
+- **Explore makes sense**: My Apps first, then Most popular (ranked, apps you already have are not repeated), Popular for you (only when it has something different to say, learned on this PC), then All apps with the honest count. Category buttons filter My Apps and All apps together; Open/Show means the same everywhere
+- **Sites work as themselves**: real Chrome user-agent so Google/YouTube sign-in is not blocked as an embedded browser, sign-in popups stay real popups in the app's own login session, and camera/mic/location ask once per app and remember your answer (reset in app settings)
+- **Names that make sense**: custom apps are named "Muse" and "Suno", not the site's full page title
+- **Real Light and Dark mode**: Settings → Appearance is now Dark / Light / Device preview cards first, then Style · Optional — with **Default** selected: real neutral Dark (near-black, white text) and real neutral Light (white, dark text), no grey/graphite tint forced on you. Graphite and the other styles apply only if you pick them, and a saved Graphite from when it was the old default moves to Default. Light is light everywhere — Explore, My Apps, tabs, toolbar, new tab page, Settings, menus, Ctrl+K search, history, dialogs, toasts, scrollbars, window frame and the Windows window buttons — and Dark is dark everywhere, with readable buttons in every style. Device follows your system live, switching is instant with no tab reload, the app opens in your saved mode from the first frame (no dark flash), and picking Light then closing right away no longer loses the choice. Every style works in both modes and repaints borders and frame
+- **About, short**: version, one line, GitHub and Licenses buttons — the wall of text is gone
+
+One Appcrate engine for every app (not a separate 120MB program per app): each downloaded app still gets its own profile/login, real icon shortcut, taskbar identity and storage, and uninstall removes its shortcut and data.
 
 Downloads:
-- Windows x64: `Appcrate-1.0.1-x64-Setup.exe`
-- macOS Apple silicon: `Appcrate-1.0.1-arm64.dmg` · macOS Intel: `Appcrate-1.0.1-x64.dmg`
-- Linux x64: `Appcrate-1.0.1-x86_64.AppImage` or `Appcrate-1.0.1-amd64.deb`
+- Windows x64: `Appcrate-1.0.2-x64-Setup.exe`
+- macOS Apple silicon: `Appcrate-1.0.2-arm64.dmg` · macOS Intel: `Appcrate-1.0.2-x64.dmg`
+- Linux x64: `Appcrate-1.0.2-x86_64.AppImage` or `Appcrate-1.0.2-amd64.deb`
 
 There is no 32-bit Windows build — Electron no longer ships one.
 

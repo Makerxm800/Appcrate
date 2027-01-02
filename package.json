@@ -11,7 +11,8 @@
       "assets/icon.png",
       "assets/catalog-icons/**",
       "assets/tray.png",
-      "package.json"
+      "package.json",
+      "assets/tray-template.png"
     ],
     "linux": {
       "artifactName": "Appcrate-${version}-${arch}.${ext}",
@@ -84,6 +85,6 @@
     "start": "electron .",
     "test": "node --test \"test/*.test.js\""
   },
-  "version": "1.0.1",
+  "version": "1.0.2",
   "desktopName": "appcrate.desktop"
 }
