@@ -92,6 +92,118 @@ async function run(ctx) {
     return;
   }
 
+
+  if (process.env.APPCRATE_PROOF_UPDATE) {
+    // v1.0.3 updater proof: mocked GitHub releases (same version, then
+    // newer with notes) in the real Settings UI, Dark + Light. No real
+    // download/install happens here — that path is unit-tested, and a
+    // real silent install is only proven on Haidar's PC (1.0.2->1.0.3).
+    const W0 = mainW();
+    W0.win.webContents.on('console-message', (e, level, msg) => console.log('CHROME:', msg));
+    W0.win.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+    const mkRelease = (tag) => ({
+      tag_name: tag,
+      html_url: 'https://github.com/Makerxm800/Appcrate/releases/tag/' + tag,
+      body: 'Appcrate ' + tag.replace('v', '') + ' \u2014 silent updates that keep your data.\n\n'
+        + '- **Silent install + restart**: no wizard, Appcrate reopens itself\n'
+        + '- **Everything kept**: installed apps, logins, tabs, groups, settings, history\n'
+        + '- Automatic update checks with a quiet badge on the gear',
+      published_at: '2027-01-02T00:00:00Z', draft: false, prerelease: false,
+      assets: [
+        { name: 'Appcrate-' + tag.replace('v', '') + '-x64-Setup.exe', size: 118000000, browser_download_url: 'https://example.invalid/win.exe', digest: 'sha256:' + 'a'.repeat(64) },
+        { name: 'Appcrate-' + tag.replace('v', '') + '-x86_64.AppImage', size: 124000000, browser_download_url: 'https://example.invalid/app.AppImage', digest: 'sha256:' + 'b'.repeat(64) },
+        { name: 'Appcrate-' + tag.replace('v', '') + '-amd64.deb', size: 121000000, browser_download_url: 'https://example.invalid/app.deb', digest: 'sha256:' + 'c'.repeat(64) },
+      ],
+    });
+    const inst = ctx.installApp({ catalogId: 'youtube', name: 'YouTube', url: 'https://www.youtube.com' }).instance;
+    ctx.openApp(inst.instanceId, 'tab', W0.id);
+    await waitFor('catalog', () => chromeJS(`document.querySelectorAll('#catalog-grid .card').length>10`));
+    await sleep(1500);
+    checks.update = {};
+    for (const mode of ['dark', 'light']) {
+      ctx.setSettings({ mode, style: 'default', autoUpdateCheck: true, updateCheckHours: 24 });
+      await waitFor(mode + ' applied', () =>
+        chromeJS(`document.documentElement.dataset.scheme === '${mode}'`));
+      // Up to date (mock latest == this build).
+      ctx.setUpdateMock(mkRelease('v1.0.3'), 'appimage');
+      await chromeJS(`document.querySelector('#gear').click()`);
+      await sleep(700);
+      await chromeJS(`[...document.querySelectorAll('.settings-nav-chip')]
+        .find(c => c.textContent === 'Updates').click()`);
+      await sleep(600);
+      await chromeJS(`(() => { const r = [...document.querySelectorAll('.update-box .ghost-btn')]
+          .find(b => b.textContent === 'Check again' && !b.hidden);
+        (r || document.querySelector('.update-box .primary-btn')).click(); })()`);
+      checks.update[mode + 'UpToDate'] = await waitFor('up-to-date status', () =>
+        chromeJS(`(() => { const t = document.querySelector('.update-status');
+          return t && /latest version \\(1\\.0\\.3\\)/.test(t.textContent) ? t.textContent : null; })()`), 10000);
+      await chromeJS(`document.querySelector('[data-section="updates"]').scrollIntoView({block:'start'})`);
+      await sleep(400);
+      await shot('60-updates-uptodate-' + mode);
+      // Update available (mock newer release with notes).
+      ctx.setUpdateMock(mkRelease('v1.0.4'), 'appimage');
+      await chromeJS(`document.querySelector('.update-box .primary-btn').click()`);
+      checks.update[mode + 'Available'] = await waitFor('available status', () =>
+        chromeJS(`(() => { const t = document.querySelector('.update-status');
+          const notes = document.querySelector('.update-notes-body');
+          const dot = document.querySelector('#gear-update-dot');
+          return t && /1\\.0\\.4 is available/.test(t.textContent) && notes
+            ? { status: t.textContent, notes: notes.textContent.slice(0, 120),
+                gearDotVisible: !!dot && !dot.hidden,
+                button: document.querySelector('.update-box .primary-btn').textContent,
+                autoToggle: [...document.querySelectorAll('.setting-row')]
+                  .some(r => /Check for updates automatically/.test(r.textContent)) }
+            : null; })()`), 10000);
+      await chromeJS(`document.querySelector('[data-section="updates"]').scrollIntoView({block:'start'})`);
+      await sleep(400);
+      await shot('61-updates-available-' + mode);
+      await chromeJS(`document.querySelector('[data-close="settings-overlay"]').click()`);
+      await sleep(500);
+    }
+    // Identity probe in a real web view + Google sign-in page load.
+    const ytTab = [...ctx.tabs.values()].find((t) => t.view);
+    if (ytTab) {
+      await ytTab.view.webContents.loadURL('data:text/html,<title>identity</title>probe')
+        .catch(() => {});
+      await sleep(600);
+      checks.identity = await ytTab.view.webContents.executeJavaScript(`({
+        ua: navigator.userAgent,
+        brands: navigator.userAgentData ? navigator.userAgentData.brands : null,
+        platform: navigator.userAgentData ? navigator.userAgentData.platform : null,
+        languages: navigator.languages, webdriver: navigator.webdriver,
+        hasProcess: 'process' in window, hasRequire: 'require' in window,
+      })`).catch((e) => ({ error: String(e) }));
+    }
+    try {
+      const g = ctx.installApp({ catalogId: 'gmail', name: 'Gmail', url: 'https://accounts.google.com/signin' }).instance;
+      const gt = ctx.tabs.get(ctx.openApp(g.instanceId, 'tab', W0.id).tabId);
+      await sleep(9000);
+      checks.googleSignIn = gt && gt.view ? await gt.view.webContents.executeJavaScript(`({
+        url: location.href, title: document.title,
+        text: document.body ? document.body.innerText.slice(0, 400) : '',
+        hasEmailField: !!document.querySelector('input[type="email"], input[name="identifier"]'),
+      })`).catch((e) => ({ error: String(e) })) : { error: 'no view' };
+      if (gt && gt.view) {
+        checks.identityOnGoogle = await gt.view.webContents.executeJavaScript(`({
+          ua: navigator.userAgent,
+          brands: navigator.userAgentData ? navigator.userAgentData.brands : null,
+          platform: navigator.userAgentData ? navigator.userAgentData.platform : null,
+          languages: navigator.languages, webdriver: navigator.webdriver,
+          hasProcess: 'process' in window, hasRequire: 'require' in window,
+        })`).catch((e) => ({ error: String(e) }));
+      }
+      await shot('62-google-signin');
+    } catch (e) { checks.googleSignIn = { error: String(e) }; }
+    // Network failure: honest error + retry, nothing breaks.
+    ctx.setUpdateMock('network-fail', 'appimage');
+    checks.update.networkFail = await ctx.checkForUpdates();
+    fs.writeFileSync(path.join(outDir, 'checks.json'), JSON.stringify(checks, null, 2));
+    fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    console.log('UPDATE PROOF DONE', JSON.stringify(checks.update, null, 2));
+    ctx.app.exit(0);
+    return;
+  }
+
   if (process.env.APPCRATE_PROOF_THEME) {
     // Real Light + Dark proof: same screens both modes (Explore, Settings,
     // new tab, right-click menu), computed-color checks per surface, and

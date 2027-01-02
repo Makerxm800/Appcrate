@@ -34,7 +34,7 @@ contextBridge.exposeInMainWorld('appcrate', {
     if (allowed.includes(channel)) ipcRenderer.send(channel, payload);
   },
   on: (channel, fn) => {
-    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'install-progress', 'toast', 'paste-choice'];
+    const allowed = ['app-state', 'window-state', 'shortcut', 'download', 'update-progress', 'update-available', 'install-progress', 'toast', 'paste-choice'];
     if (allowed.includes(channel)) ipcRenderer.on(channel, (e, payload) => fn(payload));
   },
 });

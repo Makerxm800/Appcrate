@@ -44,6 +44,10 @@
     createShortcuts: true,     // OS launcher shortcut per installed app
     personalize: true,         // local-only "Popular for you" ranking
     cacheLimitMB: 250,         // per-app cache cap, auto-trimmed
+    autoUpdateCheck: true,     // check GitHub for a new Appcrate on launch
+    updateCheckHours: 24,      // 6 | 24 | 168 between automatic checks
+    updateLastCheck: 0,        // epoch ms of the last update check
+    dismissedUpdateVersion: '',// version already toasted (badge stays)
   });
 
   function isPlainObject(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
@@ -66,7 +70,7 @@
         s.styleChosen = false;
       }
     }
-    for (const k of ['minimizeToTray', 'launchOnStartup', 'notifications', 'confirmUninstall', 'reduceMotion', 'restoreSession', 'sleepTabs', 'createShortcuts', 'personalize']) {
+    for (const k of ['minimizeToTray', 'launchOnStartup', 'notifications', 'confirmUninstall', 'reduceMotion', 'restoreSession', 'sleepTabs', 'createShortcuts', 'personalize', 'autoUpdateCheck']) {
       if (typeof raw[k] === 'boolean') s[k] = raw[k];
     }
     if (typeof raw.downloadDir === 'string') s.downloadDir = raw.downloadDir;
@@ -74,6 +78,9 @@
     if (raw.tabStrip === 'top' || raw.tabStrip === 'side') s.tabStrip = raw.tabStrip;
     if (Number.isFinite(raw.cacheLimitMB)) s.cacheLimitMB = Math.min(2048, Math.max(50, Math.round(raw.cacheLimitMB)));
     if (Number.isFinite(raw.sleepMinutes)) s.sleepMinutes = Math.min(240, Math.max(1, Math.round(raw.sleepMinutes)));
+    if ([6, 24, 168].includes(raw.updateCheckHours)) s.updateCheckHours = raw.updateCheckHours;
+    if (Number.isFinite(raw.updateLastCheck) && raw.updateLastCheck >= 0) s.updateLastCheck = raw.updateLastCheck;
+    if (typeof raw.dismissedUpdateVersion === 'string') s.dismissedUpdateVersion = raw.dismissedUpdateVersion.slice(0, 32);
     s.version = 2;
     return s;
   }
@@ -383,24 +390,27 @@
   }
   // Pick the installer asset for this platform/arch from a GitHub release.
   // Returns null when nothing matches (honest fallback, never a wrong file).
-  function selectUpdateAsset(assets, platform, arch) {
+  function selectUpdateAsset(assets, platform, arch, installType) {
     if (!Array.isArray(assets)) return null;
     const names = assets.filter((a) => a && typeof a.name === 'string' && a.browser_download_url);
     const find = (re) => names.find((a) => re.test(a.name)) || null;
     if (platform === 'win32') {
-      // Windows is x64 only: Electron 44+ ships no win32-ia32 build, so a
-      // 32-bit (ia32) or arm64 install honestly gets no update asset.
-      if (arch === 'x64') return find(/x64.*Setup\.exe$/i);
+      // Windows is x64 only, and a portable copy is never silently
+      // converted into an installed one.
+      if (arch === 'x64' && installType !== 'portable' && installType !== 'dev') return find(/-x64-Setup\.exe$/i);
       return null;
     }
     if (platform === 'darwin') {
-      if (arch === 'arm64') return find(/arm64.*\.dmg$/i);
-      if (arch === 'x64') return find(/(x64|intel).*\.dmg$/i);
+      if (arch === 'arm64') return find(/-arm64\.dmg$/i);
+      if (arch === 'x64') return find(/-(x64|intel)\.dmg$/i);
       return null;
     }
     if (platform === 'linux') {
-      if (arch === 'x64') return find(/x86_64.*\.AppImage$/i);
-      if (arch === 'arm64') return find(/arm64.*\.AppImage$/i);
+      if (arch !== 'x64') return null;
+      // Match how this copy was installed: .deb gets the .deb,
+      // AppImage gets the AppImage, portable/dev gets neither.
+      if (installType === 'deb') return find(/-(amd64|x86_64)\.deb$/i);
+      if (installType === 'appimage' || !installType) return find(/-x86_64\.AppImage$/i);
       return null;
     }
     return null;
@@ -443,7 +453,7 @@
 <key>CFBundleName</key><string>${esc(name)}</string>
 <key>CFBundleDisplayName</key><string>${esc(name)}</string>
 <key>CFBundleIdentifier</key><string>${esc(bundleId)}</string>
-<key>CFBundleVersion</key><string>1.0.2</string>
+<key>CFBundleVersion</key><string>1.0.3</string>
 <key>CFBundleExecutable</key><string>launch</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>

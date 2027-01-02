@@ -11,28 +11,40 @@ const core = require('./core');
 const catalog = require('./catalog');
 const tabLogic = require('./tabs');
 const space = require('./space');
+const updater = require('./update');
+const identityLib = require('./identity');
 
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const REPO = 'Makerxm800/Appcrate';
 const IS_PROOF = !!process.env.APPCRATE_PROOF_DIR;
 if (process.env.APPCRATE_USER_DATA) app.setPath('userData', process.env.APPCRATE_USER_DATA);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-// Respect a system proxy when one is configured (env), including its login.
-const proxyEnv = process.env.https_proxy || process.env.HTTPS_PROXY || process.env.http_proxy || '';
-let proxyAuth = null;
-try {
-  if (proxyEnv) {
-    const p = new URL(proxyEnv);
-    app.commandLine.appendSwitch('proxy-server', `${p.protocol}//${p.hostname}:${p.port || 3128}`);
-    if (p.username) proxyAuth = { username: decodeURIComponent(p.username), password: decodeURIComponent(p.password) };
-  }
-} catch { /* malformed proxy env: direct connection */ }
-app.on('login', (event, webContents, request, authInfo, callback) => {
-  if (authInfo.isProxy && proxyAuth) { event.preventDefault(); callback(proxyAuth.username, proxyAuth.password); }
-});
+// Proof harness in this VM only: its TLS-intercepting proxy CA is not in
+// Electron's store, so real sites fail cert checks here (never in use).
+if (IS_PROOF && process.env.APPCRATE_PROOF_IGNORE_CERT) {
+  app.commandLine.appendSwitch('ignore-certificate-errors');
+}
 if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'WebRTCPipeWireCapturer');
 
 const uid = () => crypto.randomUUID().slice(0, 12);
+// One consistent Chrome identity everywhere (UA string, Sec-CH-UA
+// headers, navigator.userAgentData): Google cross-checks all three on
+// sign-in and refuses embedded browsers whose stories disagree.
+let cachedIdentity = null;
+function browserIdentity() {
+  if (!cachedIdentity) {
+    cachedIdentity = identityLib.chromeIdentity({
+      platform: process.platform, arch: process.arch,
+      chromeVersion: process.versions.chrome,
+      locale: (() => { try { return app.getLocale(); } catch { return 'en-US'; } })(),
+    });
+  }
+  return cachedIdentity;
+}
+try { app.userAgentFallback = browserIdentity().userAgent; } catch { /* older Electron */ }
+function armIdentity(wc) {
+  try { wc.setUserAgent(browserIdentity().userAgent); } catch { /* view gone */ }
+}
 
 // ---------- persistent state ----------
 const stateFile = () => path.join(app.getPath('userData'), 'appcrate-state.json');
@@ -52,6 +64,7 @@ function loadState() {
     state.history = Array.isArray(raw.history) ? raw.history.slice(0, 500) : [];
     state.session = raw.session || null;
     state.usage = core.sanitizeUsage(raw.usage);
+    state.pendingUpdate = (raw.pendingUpdate && typeof raw.pendingUpdate === 'object') ? raw.pendingUpdate : null;
   } catch { /* first run */ }
 }
 let saveTimer = null;
@@ -189,8 +202,20 @@ function sessionFor(instanceId) {
     // Google sign-in above all — serve the normal desktop web app
     // instead of "this browser may not be secure". Stripping Electron
     // tokens alone was not enough.
-    const chromeMajor = (process.versions.chrome || '131').split('.')[0];
-    ses.setUserAgent(core.chromeUserAgent(process.platform, chromeMajor));
+    const id = browserIdentity();
+    ses.setUserAgent(id.userAgent, id.acceptLanguage);
+    // Sec-CH-UA must say Google Chrome (same version as the UA), not
+    // Chromium-only, or accounts.google.com refuses sign-in. Cookies
+    // and third-party storage stay fully allowed for auth flows.
+    ses.webRequest.onBeforeSendHeaders((details, callback) => {
+      callback({ requestHeaders: identityLib.rewriteHeaders(details.requestHeaders, details.url, id) });
+    });
+    try {
+      ses.registerPreloadScript({
+        type: 'frame', id: 'appcrate-identity',
+        filePath: path.join(__dirname, 'web-identity-preload.js'),
+      });
+    } catch { /* older Electron: UA + headers still consistent */ }
     const decide = (wc, permission) => {
       const tab = [...tabs.values()].find((t) => t.view && t.view.webContents === wc);
       const inst = tab && installedById(tab.instanceId);
@@ -285,7 +310,10 @@ function attachView(W, tab) {
   const view = new WebContentsView({
     webPreferences: {
       session: sessionFor(tab.instanceId), // isolated login per app instance
-      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      // contextIsolation off so the identity preload can set
+      // navigator.userAgentData in the main world (Google sign-in);
+      // sandbox stays on and pages get no Node/Electron globals.
+      contextIsolation: false, nodeIntegration: false, sandbox: true,
       autoplayPolicy: 'no-user-gesture-required',
     },
   });
@@ -293,6 +321,7 @@ function attachView(W, tab) {
   if (typeof view.setBackgroundColor === 'function') view.setBackgroundColor(pageBg());
   W.win.contentView.addChildView(view);
   const wc = view.webContents;
+  armIdentity(wc);
   wc.setAudioMuted(!!tab.muted);
   if (inst) wc.setZoomFactor(core.clampZoom(inst.zoom || 1));
   wc.loadURL(tab.url);
@@ -346,7 +375,7 @@ function attachView(W, tab) {
           icon: (inst && iconFileFor(inst)) || path.join(__dirname, '..', 'assets', 'icon.png'),
           webPreferences: {
             session: sessionFor(tab.instanceId),
-            contextIsolation: true, nodeIntegration: false, sandbox: true,
+            contextIsolation: false, nodeIntegration: false, sandbox: true,
           },
         },
       };
@@ -363,11 +392,35 @@ function attachView(W, tab) {
   // A popup that itself opens a window (nested auth) follows the same rule.
   wc.on('did-create-window', (child) => {
     try { child.setBackgroundColor(pageBg()); } catch { /* popup gone */ }
+    armIdentity(child.webContents); // auth popup: same session, same UA
     child.webContents.setWindowOpenHandler(({ url }) => {
       if (!/^https?:\/\//.test(url)) { shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }
       createTab(W, { instanceId: tab.instanceId, url, groupId: tab.groupId, insertAfterId: tab.id });
       return { action: 'deny' };
     });
+  });
+  wc.on('did-finish-load', async () => {
+    if (!identityLib.isGoogleAuthUrl(wc.getURL())) return;
+    try {
+      const text = await wc.executeJavaScript(
+        'document.body ? document.body.innerText.slice(0, 2000) : ""');
+      if (!identityLib.isBlockedSignIn({ url: wc.getURL(), title: wc.getTitle(), text })) return;
+      const now = Date.now();
+      if (tab.blockedSignInAt && now - tab.blockedSignInAt < 10 * 60 * 1000) return;
+      tab.blockedSignInAt = now;
+      const { response } = await dialog.showMessageBox(W.win, {
+        type: 'warning',
+        buttons: ['Try again', 'Open in my browser', 'Dismiss'],
+        defaultId: 0, cancelId: 2,
+        title: 'Google blocked sign-in here',
+        message: 'Google refused sign-in inside Appcrate for this account.',
+        detail: 'Appcrate presents as Chrome with matching client hints, and most accounts sign in fine. '
+          + 'Google still blocks some accounts in embedded browsers. "Try again" reloads the sign-in page. '
+          + '"Open in my browser" signs you in there instead \u2014 that login stays in your browser and does not transfer into Appcrate.',
+      });
+      if (response === 0) wc.reload();
+      else if (response === 1) shell.openExternal(wc.getURL()).catch(() => {});
+    } catch { /* page gone */ }
   });
   wc.on('will-navigate', (e, navUrl) => {
     if (!/^https?:\/\//.test(navUrl)) { e.preventDefault(); shell.openExternal(navUrl).catch(() => {}); }
@@ -533,6 +586,7 @@ function pushAppState() {
     settings: state.settings, installed: state.installed, usage: state.usage,
     scheme: scheme(), version: VERSION, platform: process.platform,
     running: [...new Set([...tabs.values()].map((t) => t.instanceId))],
+    updateAvailable: updateInfo && !updateInfo.upToDate ? updateInfo.latestVersion : null,
   });
   for (const W of windows.values()) pushWindowState(W);
 }
@@ -1306,6 +1360,7 @@ ipcMain.handle('get-state', (e) => {
     scheme: scheme(), version: VERSION, platform: process.platform,
     window: W ? windowState(W) : null,
     running: [...new Set([...tabs.values()].map((t) => t.instanceId))],
+    updateAvailable: updateInfo && !updateInfo.upToDate ? updateInfo.latestVersion : null,
   };
 });
 ipcMain.on('content-bounds', (e, bounds) => {
@@ -1780,39 +1835,110 @@ setInterval(() => {
   }
 }, 60000);
 
-// ---------- updates (GitHub latest, silent install) ----------
-let updateInfo = null;
-async function checkForUpdates() {
+// ---------- updates (GitHub latest, silent install, data kept) ----------
+// v1.0.3: this existed before but was manual-only, buried at the bottom
+// of Settings with no badge/toast/notes, always handed Linux the
+// AppImage (even .deb installs) and claimed "silent" on macOS while
+// just opening the dmg. Now: auto-check on launch + interval, gear
+// badge + one toast per version, exact asset for platform/arch/install
+// type, size+digest verify, disk guard, silent NSIS/AppImage install
+// with automatic relaunch, honest fallback elsewhere. The updater
+// NEVER touches userData (installed apps, per-app logins, settings,
+// history, shortcuts): it downloads to temp, saves the open session,
+// installs over the program only, and the new version restores it.
+let updateInfo = null;      // last interpretRelease() result (available only)
+let updateBusy = false;
+let proofMockRelease;       // proof harness only (IS_PROOF), never normal use
+let proofInstallType = null;
+const installType = () => (IS_PROOF && proofInstallType) || updater.detectInstallType({
+  platform: process.platform, isPackaged: app.isPackaged,
+  env: process.env, execPath: process.execPath,
+});
+const openTabCount = () => [...tabs.values()].filter((t) => t.kind !== 'newtab').length;
+
+async function fetchLatestRelease() {
+  if (IS_PROOF && proofMockRelease !== undefined) {
+    if (proofMockRelease === 'network-fail') throw new Error('mock network failure');
+    return proofMockRelease;
+  }
+  const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Appcrate' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub ${res.status}`);
+  return res.json();
+}
+
+async function checkForUpdates({ automatic = false } = {}) {
   try {
-    const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Appcrate' },
-      signal: AbortSignal.timeout(15000),
+    const rel = await fetchLatestRelease();
+    state.settings = core.migrateSettings({ ...state.settings, updateLastCheck: Date.now() });
+    saveState();
+    if (!rel) {
+      updateInfo = null;
+      return { ok: true, upToDate: true, status: 'up-to-date', currentVersion: VERSION, latestVersion: VERSION, version: VERSION, installType: installType(), openTabs: openTabCount() };
+    }
+    const info = updater.interpretRelease(rel, {
+      currentVersion: VERSION, platform: process.platform,
+      arch: process.arch, installType: installType(),
     });
-    if (res.status === 404) return { ok: false, error: 'No published release yet. Appcrate is up to date on this build.' };
-    if (!res.ok) return { ok: false, error: `Update check failed (GitHub ${res.status}).` };
-    const rel = await res.json();
-    const latest = String(rel.tag_name || '').replace(/^v/, '');
-    if (core.compareVersions(latest, VERSION) <= 0) return { ok: true, upToDate: true, version: VERSION };
-    const asset = core.selectUpdateAsset(rel.assets, process.platform, process.arch);
-    updateInfo = { version: latest, asset, htmlUrl: rel.html_url };
-    return { ok: true, upToDate: false, version: latest, hasAsset: !!asset, assetName: asset && asset.name };
+    if (!info.ok) return { ...info, currentVersion: VERSION, installType: installType(), openTabs: openTabCount() };
+    updateInfo = info.upToDate ? null : info;
+    const out = {
+      ...info, asset: undefined, openTabs: openTabCount(),
+      assetSizeText: info.assetSize ? space.formatBytes(info.assetSize) : null,
+      checkedAt: Date.now(),
+    };
+    if (!info.upToDate) {
+      broadcast('update-available', out);
+      // One toast per version; after that only the gear badge speaks.
+      if (updater.shouldToastUpdate(state.settings, info.latestVersion)) {
+        broadcast('toast', `Appcrate ${info.latestVersion} is available — Settings → Updates. Your apps and logins stay put.`);
+        state.settings = core.migrateSettings({ ...state.settings, dismissedUpdateVersion: info.latestVersion });
+        saveState();
+      }
+    }
+    pushAppState();
+    return out;
   } catch (err) {
-    return { ok: false, error: 'Could not reach GitHub. Check your connection and try again.' };
+    // Automatic checks fail quietly (offline is normal); a manual
+    // check gets the honest error + retry in Settings.
+    return { ok: false, status: 'error', currentVersion: VERSION, installType: installType(), openTabs: openTabCount(),
+      error: 'Could not reach GitHub to check for updates. Check your connection and try again.' };
   }
 }
+
+function scheduleAutoUpdateChecks() {
+  const run = () => { if (updater.shouldAutoCheck(state.settings)) checkForUpdates({ automatic: true }); };
+  setTimeout(run, 8000);                 // after first paint, never blocking launch
+  setInterval(run, 60 * 60 * 1000);      // hourly tick, interval setting decides
+}
+
 async function downloadAndInstallUpdate(sender) {
-  if (!updateInfo || !updateInfo.asset) return { ok: false, error: 'No installer for this platform in the latest release. Open the download page instead.', fallback: updateInfo && updateInfo.htmlUrl };
-  const asset = updateInfo.asset;
+  if (updateBusy) return { ok: false, error: 'An update is already downloading.' };
+  if (!updateInfo || updateInfo.upToDate) {
+    const fresh = await checkForUpdates();
+    if (!fresh.ok) return fresh;
+    if (fresh.upToDate) return { ok: false, upToDate: true, error: `You are already on the latest version (${VERSION}).` };
+  }
+  const info = updateInfo;
+  if (!info || !info.asset) {
+    return { ok: false, fallback: info && info.htmlUrl,
+      error: 'No installer for this platform/architecture in the latest release. Open the release page instead — nothing was changed.' };
+  }
+  const asset = info.asset;
   const dest = path.join(app.getPath('temp'), asset.name);
   const needed = Math.ceil((asset.size || 150 * 1024 * 1024) * 2.2);
   const spaceCheck = checkSpace(needed);
   if (spaceCheck.level === 'insufficient') {
-    return { ok: false, error: `Not enough space to update: ${spaceCheck.freeText} free on ${spaceCheck.drive}, about ${spaceCheck.neededText} needed. Free some space and try again.` };
+    return { ok: false, error: `Not enough space to update: ${spaceCheck.freeText} free on ${spaceCheck.drive}, about ${spaceCheck.neededText} needed. Free some space and try again. Nothing was changed.` };
   }
-  const send = (payload) => sender.send('update-progress', payload);
+  const send = (payload) => { try { sender.send('update-progress', payload); } catch { /* window gone */ } };
+  updateBusy = true;
   try {
     const res = await net.fetch(asset.browser_download_url, { signal: AbortSignal.timeout(600000) });
-    if (!res.ok || !res.body) return { ok: false, error: `Download failed (${res.status}).` };
+    if (!res.ok || !res.body) return { ok: false, error: `Download failed (${res.status}). Your current version and data are untouched — try again.` };
     const total = Number(res.headers.get('content-length')) || asset.size || 0;
     const hash = crypto.createHash('sha256');
     const out = fs.createWriteStream(dest);
@@ -1820,38 +1946,63 @@ async function downloadAndInstallUpdate(sender) {
     for await (const chunk of res.body) {
       hash.update(chunk); received += chunk.length;
       await new Promise((resolve, reject) => out.write(chunk, (e) => (e ? reject(e) : resolve())));
-      send({ phase: 'download', percent: total ? Math.round((received / total) * 100) : 0 });
+      send({ phase: 'download', percent: total ? Math.round((received / total) * 100) : 0,
+        receivedText: space.formatBytes(received), totalText: total ? space.formatBytes(total) : '' });
     }
     await new Promise((resolve) => out.end(resolve));
-    if (asset.size && received !== asset.size) { space.cleanupPartial(dest); return { ok: false, error: 'Downloaded file size does not match the release. Nothing was installed.' }; }
-    if (asset.digest && asset.digest.startsWith('sha256:')) {
-      const digest = 'sha256:' + hash.digest('hex');
-      if (digest !== asset.digest) { space.cleanupPartial(dest); return { ok: false, error: 'Downloaded file failed its checksum. Nothing was installed.' }; }
+    const verified = updater.verifyDownload({
+      received, expectedSize: asset.size,
+      digestHex: hash.digest('hex'), expectedDigest: asset.digest,
+    });
+    if (!verified.ok) { space.cleanupPartial(dest); return { ok: false, error: verified.error }; }
+    send({ phase: 'install', percent: 100, receivedText: space.formatBytes(received), totalText: space.formatBytes(total || received) });
+
+    const plan = updater.installPlan({
+      platform: process.platform, installType: installType(), asset, dest,
+      appImagePath: process.env.APPIMAGE || '',
+    });
+    if (plan.action === 'open-installer') {
+      // macOS dmg / Linux deb: honest hand-off, data untouched.
+      await shell.openPath(dest);
+      return { ok: true, fallbackOpened: true, error: plan.reason };
     }
-    send({ phase: 'install', percent: 100 });
-    // Silent install, no wizard, no console flash; then relaunch.
-    if (process.platform === 'win32') {
-      const child = spawn(dest, ['/S', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true });
+    if (plan.action !== 'spawn' && plan.action !== 'replace-appimage') {
+      return { ok: false, fallback: info.htmlUrl, error: 'This copy cannot update itself silently. Open the release page instead — nothing was changed.' };
+    }
+    // Save EVERYTHING before restarting: open tabs/groups/pins ride in
+    // pendingUpdate (restored by the new version even if restore-on-
+    // launch is off); installed apps/logins/settings/history already
+    // live in userData, which the installer never touches.
+    state.pendingUpdate = updater.makePendingUpdate({
+      toVersion: info.latestVersion, session: serializeAllWindows(),
+    });
+    saveStateNow();
+    if (plan.action === 'spawn') {
+      // Windows NSIS silent install (/S, no wizard/console), then
+      // --force-run relaunches Appcrate into the new version.
+      const child = spawn(plan.command, plan.args, { detached: true, stdio: 'ignore', windowsHide: true });
+      child.on('error', () => { /* old version stays; pendingUpdate restores session next launch */ });
       child.unref();
-      quitting = true; setTimeout(() => app.quit(), 400);
-      return { ok: true, installing: true };
-    }
-    if (process.platform === 'linux' && process.env.APPIMAGE) {
-      const current = process.env.APPIMAGE;
-      fs.copyFileSync(dest, current + '.new');
-      fs.renameSync(current + '.new', current);
-      fs.chmodSync(current, 0o755);
-      const child = spawn(current, [], { detached: true, stdio: 'ignore' });
+    } else {
+      // AppImage: swap the program file only, relaunch after this
+      // process exits (single-instance lock would kill an instant
+      // relaunch), userData untouched.
+      fs.copyFileSync(dest, plan.target + '.new');
+      fs.renameSync(plan.target + '.new', plan.target);
+      fs.chmodSync(plan.target, 0o755);
+      try { app.releaseSingleInstanceLock(); } catch { /* older Electron */ }
+      const child = spawn('/bin/sh', ['-c', 'sleep 1; exec "$0"', plan.target],
+        { detached: true, stdio: 'ignore' });
       child.unref();
-      quitting = true; setTimeout(() => app.quit(), 400);
-      return { ok: true, installing: true };
     }
-    // macOS / portable: honest fallback — open the installer for the user.
-    await shell.openPath(dest);
-    return { ok: true, fallbackOpened: true, error: 'Silent install is not available for this copy, so the installer was opened for you.' };
+    quitting = true;
+    setTimeout(() => app.quit(), plan.quitAfterMs || 600);
+    return { ok: true, installing: true, silent: true };
   } catch (err) {
     space.cleanupPartial(dest); // never leave a partial installer behind
-    return { ok: false, error: 'Update failed: ' + String(err.message || err) };
+    return { ok: false, error: 'Update failed: ' + String(err.message || err) + '. Your current version, apps and logins are untouched — try again.' };
+  } finally {
+    updateBusy = false;
   }
 }
 ipcMain.on('usage-search', (e, catalogId) => {
@@ -1922,14 +2073,20 @@ app.whenReady().then(() => {
     restoreSession: state.settings.restoreSession && !IS_PROOF,
     autoOpenIds: state.installed.filter((a) => a.autoOpen).map((a) => a.instanceId),
   });
+  // Update restart: hand back exactly what was open before the silent
+  // install, even if restore-on-launch is off, then clear the flag.
+  const pending = updater.consumePendingUpdate(state);
+  state = pending.state;
+  const updateSession = pending.session;
   let main = null;
-  if (boot.createMain) main = createWindow({ isMain: true });
+  if (boot.createMain || updateSession) main = createWindow({ isMain: true });
   createTray();
   applyLaunchOnStartup();
 
-  if (boot.restore && state.session) {
+  const sessionToRestore = updateSession || (boot.restore ? state.session : null);
+  if (sessionToRestore) {
     const restored = tabLogic.restoreSession(
-      state.session, state.installed.map((a) => a.instanceId));
+      sessionToRestore, state.installed.map((a) => a.instanceId));
     let restoredMain = false;
     for (const savedWin of restored) {
       const W = savedWin.isMain && !restoredMain && main
@@ -1956,6 +2113,8 @@ app.whenReady().then(() => {
   }
   pushAppState();
   trimCaches();
+  if (!IS_PROOF) scheduleAutoUpdateChecks();
+  if (updateSession) saveStateNow(); // pending flag cleared above
 
   if (IS_PROOF) {
     require('./proof').run({
@@ -1971,6 +2130,7 @@ app.whenReady().then(() => {
         pushAppState();
       },
       get mainWinId() { return mainWinId; },
+      checkForUpdates, setUpdateMock: (rel, type) => { proofMockRelease = rel; if (type) proofInstallType = type; },
     }).catch((e) => { console.error('PROOF FAILED', e); app.exit(2); });
   }
 });
