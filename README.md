@@ -48,8 +48,14 @@ the same service? Install it twice; each copy stays signed in separately.
   any web page
 - **Tray, notifications, badges, downloads**, find-in-page, zoom, keyboard
   shortcuts (Ctrl+T/W/Tab/1–9, Ctrl+Shift+T, Alt+arrows…)
-- **Silent updates** — check in Settings; the new version downloads, verifies
-  and installs itself, then relaunches
+- **Silent updates** — Appcrate checks GitHub automatically (gear badge +
+  one toast per version; schedule or turn off in Settings → Updates),
+  shows the new version, size and release notes, then downloads the exact
+  installer for your platform/architecture/install type, verifies size and
+  checksum, installs silently with no wizard and restarts itself — keeping
+  every installed app, login, tab, group, setting and history. macOS dmg
+  and Linux deb open their installer honestly instead of faking silent.
+  Your downloaded apps are websites, so they are always up to date
 
 ## Honest limits
 
