@@ -73,25 +73,25 @@ test('thumbnail honesty: only a capture of the exact current URL shows', () => {
   assert.ok(!core.thumbnailIsFresh(null));
 });
 
-test('update asset selection still exact for 1.0.1 asset names', () => {
+test('update asset selection still exact for 1.0.2 asset names', () => {
   const assets = [
-    { name: 'Appcrate-1.0.1-x64-Setup.exe', browser_download_url: 'u1' },
-    { name: 'Appcrate-1.0.1-arm64.dmg', browser_download_url: 'u2' },
-    { name: 'Appcrate-1.0.1-x64.dmg', browser_download_url: 'u3' },
-    { name: 'Appcrate-1.0.1-x86_64.AppImage', browser_download_url: 'u4' },
-    { name: 'Appcrate-1.0.1-amd64.deb', browser_download_url: 'u5' },
+    { name: 'Appcrate-1.0.2-x64-Setup.exe', browser_download_url: 'u1' },
+    { name: 'Appcrate-1.0.2-arm64.dmg', browser_download_url: 'u2' },
+    { name: 'Appcrate-1.0.2-x64.dmg', browser_download_url: 'u3' },
+    { name: 'Appcrate-1.0.2-x86_64.AppImage', browser_download_url: 'u4' },
+    { name: 'Appcrate-1.0.2-amd64.deb', browser_download_url: 'u5' },
   ];
-  assert.equal(core.selectUpdateAsset(assets, 'win32', 'x64').name, 'Appcrate-1.0.1-x64-Setup.exe');
+  assert.equal(core.selectUpdateAsset(assets, 'win32', 'x64').name, 'Appcrate-1.0.2-x64-Setup.exe');
   assert.equal(core.selectUpdateAsset(assets, 'win32', 'ia32'), null);
-  assert.equal(core.selectUpdateAsset(assets, 'darwin', 'arm64').name, 'Appcrate-1.0.1-arm64.dmg');
-  assert.equal(core.selectUpdateAsset(assets, 'linux', 'x64').name, 'Appcrate-1.0.1-x86_64.AppImage');
-  assert.ok(core.compareVersions('1.0.1', '1.0.0') > 0);
+  assert.equal(core.selectUpdateAsset(assets, 'darwin', 'arm64').name, 'Appcrate-1.0.2-arm64.dmg');
+  assert.equal(core.selectUpdateAsset(assets, 'linux', 'x64').name, 'Appcrate-1.0.2-x86_64.AppImage');
+  assert.ok(core.compareVersions('1.0.2', '1.0.1') > 0);
 });
 
-test('version is 1.0.1 everywhere it ships', () => {
-  assert.match(read('package.json'), /"version": "1.0\.1"/);
-  assert.match(read('src/main.js'), /const VERSION = '1\.0\.1'/);
-  assert.match(read('src/core.js'), /CFBundleVersion<\/key><string>1\.0\.1<\/string>/);
+test('version is 1.0.2 everywhere it ships', () => {
+  assert.match(read('package.json'), /"version": "1.0\.2"/);
+  assert.match(read('src/main.js'), /const VERSION = '1\.0\.2'/);
+  assert.match(read('src/core.js'), /CFBundleVersion<\/key><string>1\.0\.2<\/string>/);
 });
 
 test('renderer: no prompt()/confirm() (Electron cannot show them)', () => {
