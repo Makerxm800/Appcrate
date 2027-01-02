@@ -40,5 +40,7 @@ test('Appcrate Sans: honest Oxanium/OFL credit and license shipped', () => {
   assert.match(ofl, /Oxanium/);
   assert.match(ofl, /SIL OPEN FONT LICENSE/);
   assert.match(read('README.md'), /modified derivative of\s+\[Oxanium\]/);
-  assert.match(read('src/renderer/app.js'), /modified derivative of Oxanium \(SIL Open Font License 1\.1\)/);
+  // v1.0.2: credit lives behind Settings > About > Licenses (and the
+  // README/OFL above), not as a wall of text in Settings.
+  assert.match(read('src/renderer/app.js'), /Appcrate Sans \(Oxanium, SIL OFL 1\.1\)/);
 });
