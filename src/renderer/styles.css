@@ -854,3 +854,23 @@ input:-webkit-autofill{-webkit-text-fill-color:var(--text);
 #add-custom,#side-new-tab{display:inline-flex;align-items:center;gap:7px}
 #address-icon{width:16px;height:16px;border-radius:4px;flex:none}
 .palette-item img,.history-item img{object-fit:contain;flex:none}
+
+/* ---- v1.0.3: app updater (findable, badge, notes, progress) ---- */
+.gear-btn{position:relative}
+.gear-update-dot{position:absolute;top:1px;right:1px;width:10px;height:10px;border-radius:50%;
+  background:var(--accent);border:2px solid var(--surface2)}
+.settings-nav{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 14px}
+.settings-nav-chip{padding:7px 13px;border-radius:99px;border:1.5px solid var(--border);
+  background:var(--surface2);color:var(--muted);font-weight:800;font-size:12.5px;
+  transition:background .15s,color .15s,border-color .15s}
+.settings-nav-chip:hover{color:var(--text);border-color:var(--accent);background:var(--accent-soft)}
+.settings-nav-chip.has-update{color:var(--accent);border-color:var(--accent)}
+.update-tag{margin-left:8px}
+.update-box .update-btns{display:flex;flex-direction:column;gap:8px;flex:none}
+.update-box .desc{line-height:1.5;max-width:520px}
+.update-notes{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.update-notes summary{cursor:pointer;font-weight:800;font-size:13px;color:var(--text)}
+.update-notes-body{white-space:pre-wrap;color:var(--muted);font-size:12.5px;line-height:1.55;
+  margin-top:8px;max-height:220px;overflow-y:auto}
+.update-progress-text{margin-top:7px;min-height:16px}
+.update-apps-note{margin-top:10px}

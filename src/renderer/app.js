@@ -108,6 +108,19 @@ let paletteItems = [];
 let paletteIndex = 0;
 let toastTimer = null;
 const installStates = new Map(); // key -> {phase, percent, error}
+// Update UI state survives Settings re-renders (app-state pushes), so a
+// check result / progress bar never vanishes mid-flow.
+let updateUi = { result: null, busy: false, confirmInstall: false, progress: null };
+function syncGearBadge() {
+  const dot = $('#gear-update-dot');
+  if (!dot) return;
+  const available = (S && S.updateAvailable) ||
+    (updateUi.result && !updateUi.result.upToDate && updateUi.result.ok
+      ? updateUi.result.latestVersion : null);
+  dot.hidden = !available;
+  const gear = $('#gear');
+  if (gear) gear.title = available ? 'Settings — Appcrate ' + available + ' update available' : 'Settings';
+}
 const loadedIconSrcs = new Set(); // icons already painted once: no glyph flicker on re-render
 api.on('install-progress', (p) => { installStates.set(p.key, p); renderHome(); });
 
@@ -1187,9 +1200,26 @@ function renderSettings() {
   };
   const sectionHead = (icon, text) => {
     const h = el('h3', 'section-head');
+    h.dataset.section = text.toLowerCase().replace(/[^a-z]+/g, '-');
     h.append(iconSvg(icon, 15), el('span', '', text));
+    if (text === 'Updates' && S.updateAvailable) {
+      h.appendChild(el('span', 'tag update-tag', S.updateAvailable + ' available'));
+    }
     return h;
   };
+  // Jump chips: Updates used to be buried under Storage with no way to
+  // find it ("forgot about app updater"). One tap scrolls to it.
+  const nav = el('div', 'settings-nav');
+  for (const name of ['Appearance', 'Tabs', 'General', 'Storage', 'Updates', 'About']) {
+    const chip = el('button', 'settings-nav-chip', name);
+    if (name === 'Updates' && S.updateAvailable) chip.classList.add('has-update');
+    chip.addEventListener('click', () => {
+      const target = body.querySelector('[data-section="' + name.toLowerCase() + '"]');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    nav.appendChild(chip);
+  }
+  body.appendChild(nav);
   body.appendChild(sectionHead('appearance', 'Appearance'));
   const modeRow = el('div', 'mode-row');
   const MODES_UI = [
@@ -1323,34 +1353,128 @@ function renderSettings() {
     [[100, '100 MB'], [250, '250 MB'], [500, '500 MB'], [1024, '1 GB']],
     S.settings.cacheLimitMB, (v) => set({ cacheLimitMB: v }), 'storage'));
   body.appendChild(sectionHead('update', 'Updates'));
+  body.appendChild(toggleRow('Check for updates automatically',
+    'Checks GitHub when Appcrate starts, then on the schedule below. Nothing downloads or installs without you tapping install.',
+    S.settings.autoUpdateCheck !== false, (v) => set({ autoUpdateCheck: v }), 'update'));
+  body.appendChild(segRow('Automatic check every', '',
+    [[6, '6 hours'], [24, 'Daily'], [168, 'Weekly']],
+    S.settings.updateCheckHours || 24, (v) => set({ updateCheckHours: v }), 'history'));
   const box = el('div', 'update-box');
+  const res = updateUi.result;
   const row = el('div', 'row');
   const info = el('div');
-  info.appendChild(el('div', 'label', 'Appcrate ' + S.version));
-  const status = el('div', 'desc', 'Updates install silently and relaunch Appcrate.');
+  info.appendChild(el('div', 'label',
+    'Appcrate ' + S.version + (res && res.latestVersion && !res.upToDate
+      ? '  →  ' + res.latestVersion + ' available' : '')));
+  let statusText = 'Updates install silently, restart Appcrate, and keep everything: installed apps, logins, tabs, groups, settings and history.';
+  if (updateUi.busy) statusText = 'Checking GitHub…';
+  else if (res && !res.ok) statusText = res.error;
+  else if (res && res.upToDate) statusText = 'You are on the latest version (' + S.version + '). Checked just now.';
+  else if (res && !res.upToDate) {
+    statusText = 'Version ' + res.latestVersion + ' is available'
+      + (res.assetSizeText ? ' (' + res.assetSizeText + ')' : '')
+      + (res.hasAsset
+        ? (res.canSilent
+          ? '. It installs silently — no wizard — then Appcrate restarts itself.'
+          : '. ' + (res.installReason || 'This copy installs from the downloaded file.'))
+        : ', but there is no installer for this platform/architecture — use the release page.')
+      + (res.openTabs ? ' ' + res.openTabs + ' open tab(s) will be saved and reopened after the restart.' : '')
+      + ' Your apps, logins and data stay put either way.';
+  }
+  const status = el('div', 'desc update-status', statusText);
   info.appendChild(status);
-  const checkBtn = el('button', 'primary-btn', 'Check for updates');
-  row.append(info, checkBtn);
+  const btns = el('div', 'update-btns');
+  const checkBtn = el('button', 'primary-btn',
+    updateUi.busy ? 'Checking…'
+      : res && !res.ok ? 'Try again'
+      : res && !res.upToDate && res.hasAsset
+        ? (updateUi.confirmInstall ? 'Install now & restart'
+          : res.canSilent ? 'Download & install silently' : 'Download update')
+        : res && !res.upToDate ? 'Open release page'
+        : 'Check for updates');
+  checkBtn.disabled = updateUi.busy;
+  const recheckBtn = el('button', 'ghost-btn', 'Check again');
+  recheckBtn.hidden = !(res && res.ok && !res.upToDate);
+  recheckBtn.addEventListener('click', async () => {
+    updateUi.busy = true; renderSettings();
+    updateUi.result = await api.updateCheck();
+    updateUi.busy = false; updateUi.confirmInstall = false;
+    syncGearBadge(); renderSettings();
+    const t = $('#settings-body').querySelector('[data-section="updates"]');
+    if (t) t.scrollIntoView({ block: 'start' });
+  });
+  const releaseBtn = el('button', 'ghost-btn', 'Release page');
+  releaseBtn.addEventListener('click', () => api.send('open-external',
+    (res && res.htmlUrl) || 'https://github.com/Makerxm800/Appcrate/releases/latest'));
+  btns.append(checkBtn, recheckBtn, releaseBtn);
+  row.append(info, btns);
   box.appendChild(row);
-  const progress = el('div', 'progress'); progress.hidden = true;
-  const bar = el('div'); bar.style.width = '0%'; progress.appendChild(bar);
+  if (res && res.notes && !res.upToDate) {
+    const notes = el('details', 'update-notes');
+    notes.open = true;
+    notes.appendChild(el('summary', '', 'What\u2019s new in ' + res.latestVersion));
+    notes.appendChild(el('div', 'update-notes-body', res.notes));
+    box.appendChild(notes);
+  }
+  const progress = el('div', 'progress');
+  progress.hidden = !updateUi.progress;
+  const bar = el('div');
+  bar.style.width = (updateUi.progress ? updateUi.progress.percent : 0) + '%';
+  progress.appendChild(bar);
   box.appendChild(progress);
+  const progressText = el('div', 'desc update-progress-text',
+    updateUi.progress
+      ? (updateUi.progress.phase === 'install'
+        ? 'Verified. Installing silently — Appcrate will restart…'
+        : 'Downloading… ' + updateUi.progress.percent + '%'
+          + (updateUi.progress.totalText
+            ? ' (' + updateUi.progress.receivedText + ' of ' + updateUi.progress.totalText + ')' : ''))
+      : '');
+  box.appendChild(progressText);
+  box.appendChild(el('p', 'hint update-apps-note',
+    'Your downloaded apps (YouTube, Gmail…) are websites, so they are always on their latest version — there is nothing to update per app. This updater is for Appcrate itself.'));
   checkBtn.addEventListener('click', async () => {
-    checkBtn.disabled = true; status.textContent = 'Checking GitHub…';
-    const res = await api.updateCheck();
-    if (!res.ok) { status.textContent = res.error; checkBtn.disabled = false; return; }
-    if (res.upToDate) { status.textContent = 'You are on the latest version (' + res.version + ').'; checkBtn.disabled = false; return; }
-    status.textContent = 'Version ' + res.version + ' is available' + (res.hasAsset ? '.' : ' (no installer for this platform — use the download page).');
-    checkBtn.textContent = res.hasAsset ? 'Download & install silently' : 'Open download page';
-    checkBtn.disabled = false;
-    checkBtn.onclick = async () => {
-      if (!res.hasAsset) { api.send('open-external', 'https://github.com/Makerxm800/Appcrate/releases/latest'); return; }
-      checkBtn.disabled = true; progress.hidden = false;
+    const cur = updateUi.result;
+    if (cur && cur.ok && !cur.upToDate && cur.hasAsset) {
+      // Warn once when tabs are open; they are saved + restored.
+      if (cur.canSilent && cur.openTabs && !updateUi.confirmInstall) {
+        updateUi.confirmInstall = true;
+        toast(cur.openTabs + ' open tab(s) will be saved and reopened after Appcrate restarts.');
+        renderSettings();
+        const t = body.querySelector('[data-section="updates"]');
+        if (t) t.scrollIntoView({ block: 'start' });
+        return;
+      }
+      updateUi.busy = true; updateUi.progress = { phase: 'download', percent: 0 };
+      renderSettings();
       const done = await api.updateInstall();
-      if (!done.ok) { status.textContent = done.error; checkBtn.disabled = false; progress.hidden = true; }
-      else if (done.fallbackOpened) status.textContent = done.error;
-      else status.textContent = 'Installing… Appcrate will relaunch.';
-    };
+      updateUi.busy = false; updateUi.confirmInstall = false;
+      if (!done.ok) {
+        updateUi.progress = null;
+        updateUi.result = { ...cur, ok: false, error: done.error, htmlUrl: done.fallback || cur.htmlUrl };
+      } else if (done.fallbackOpened) {
+        updateUi.progress = null;
+        updateUi.result = { ...cur, ok: false, error: done.error };
+      } else {
+        updateUi.progress = { phase: 'install', percent: 100 };
+        toast('Installing silently — Appcrate will restart. Your apps and logins stay put.');
+      }
+      renderSettings();
+      return;
+    }
+    if (cur && cur.ok && !cur.upToDate && !cur.hasAsset) {
+      api.send('open-external', cur.htmlUrl || 'https://github.com/Makerxm800/Appcrate/releases/latest');
+      return;
+    }
+    updateUi.busy = true; renderSettings();
+    const t = body.querySelector('[data-section="updates"]');
+    if (t) t.scrollIntoView({ block: 'start' });
+    updateUi.result = await api.updateCheck();
+    updateUi.busy = false; updateUi.confirmInstall = false;
+    syncGearBadge();
+    renderSettings();
+    const t2 = $('#settings-body').querySelector('[data-section="updates"]');
+    if (t2) t2.scrollIntoView({ block: 'start' });
   });
   body.appendChild(box);
   body.appendChild(sectionHead('crate', 'About'));
@@ -1376,8 +1500,23 @@ function renderSettings() {
   requestAnimationFrame(() => { body.scrollTop = keepScroll; });
 }
 api.on('update-progress', (p) => {
+  updateUi.progress = p;
   const bar = document.querySelector('.update-box .progress > div');
-  if (bar) bar.style.width = p.percent + '%';
+  if (bar) {
+    bar.parentElement.hidden = false;
+    bar.style.width = p.percent + '%';
+  }
+  const text = document.querySelector('.update-progress-text');
+  if (text) text.textContent = p.phase === 'install'
+    ? 'Verified. Installing silently \u2014 Appcrate will restart\u2026'
+    : 'Downloading\u2026 ' + p.percent + '%'
+      + (p.totalText ? ' (' + p.receivedText + ' of ' + p.totalText + ')' : '');
+});
+api.on('update-available', (res) => {
+  updateUi.result = res;
+  if (S) S.updateAvailable = res.latestVersion;
+  syncGearBadge();
+  if (!$('#settings-overlay').hidden) renderSettings();
 });
 
 // ---------- per-app settings ----------
@@ -1385,6 +1524,8 @@ function openAppSettings(inst) {
   $('#app-dialog-title').textContent = inst.name;
   const body = $('#app-dialog-body');
   body.innerHTML = '';
+  body.appendChild(el('p', 'hint',
+    inst.name + ' is a website, so it is always on its latest version \u2014 no per-app update needed. Appcrate itself updates in Settings \u2192 Updates.'));
   const update = async (patch) => {
     const res = await api.updateInstance(inst.instanceId, patch);
     if (res.ok) { Object.assign(inst, res.instance); openAppSettings(inst); }
@@ -1901,7 +2042,7 @@ systemDarkQuery.addEventListener('change', () => {
 });
 api.on('app-state', (payload) => {
   S = { ...S, ...payload, installed: (payload.installed || []).filter((a) => !a.temporary) };
-  applyTheme(); renderHome();
+  applyTheme(); renderHome(); syncGearBadge();
   if (!$('#settings-overlay').hidden) renderSettings();
 });
 api.on('window-state', (payload) => { W = payload; renderTabs(); });
