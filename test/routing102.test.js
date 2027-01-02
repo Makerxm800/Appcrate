@@ -152,7 +152,7 @@ test('sites as themselves: Chrome UA, permissions that make sense', () => {
   assert.equal(core.permissionDecision('notifications', { notifications: false }, {}), 'deny');
   const main = read('src/main.js');
   assert.match(main, /setPermissionCheckHandler/);
-  assert.match(main, /chromeUserAgent\(process\.platform/);
+  assert.match(main, /browserIdentity\(\)/); // v1.0.3: UA+hints+userAgentData, see identity103
 });
 
 test('Explore sections make sense: no repeats, consistent installed state', () => {

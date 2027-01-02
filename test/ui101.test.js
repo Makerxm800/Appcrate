@@ -88,10 +88,10 @@ test('update asset selection still exact for 1.0.2 asset names', () => {
   assert.ok(core.compareVersions('1.0.2', '1.0.1') > 0);
 });
 
-test('version is 1.0.2 everywhere it ships', () => {
-  assert.match(read('package.json'), /"version": "1.0\.2"/);
-  assert.match(read('src/main.js'), /const VERSION = '1\.0\.2'/);
-  assert.match(read('src/core.js'), /CFBundleVersion<\/key><string>1\.0\.2<\/string>/);
+test('version is 1.0.3 everywhere it ships', () => {
+  assert.match(read('package.json'), /"version": "1\.0\.3"/);
+  assert.match(read('src/main.js'), /const VERSION = '1\.0\.3'/);
+  assert.match(read('src/core.js'), /CFBundleVersion<\/key><string>1\.0\.3<\/string>/);
 });
 
 test('renderer: no prompt()/confirm() (Electron cannot show them)', () => {
