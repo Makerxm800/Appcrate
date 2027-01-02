@@ -62,6 +62,21 @@ const APP_ICONS = {
   clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4.5l3 1.8',
   bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15z M10 21a2.2 2.2 0 0 0 4 0',
   tray: 'M4 13.5h4l1.8 2.5h4.4L16 13.5h4v5A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5z M12 4v6.5M8.8 7.8 12 11l3.2-3.2',
+  sun: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6',
+  monitor: 'M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9A1.5 1.5 0 0 1 18.5 16h-13A1.5 1.5 0 0 1 4 14.5z M9.5 20.5h5M12 16v4.5',
+  video: 'M4.5 6A1.5 1.5 0 0 1 6 4.5h12A1.5 1.5 0 0 1 19.5 6v12a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18z M10 9.5v5l4.5-2.5z',
+  sparkle: 'M12 3l1.8 5.7L19.5 10l-5.7 1.8L12 17.5l-1.8-5.7L4.5 10l5.7-1.3z M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8z',
+  chat: 'M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9A1.5 1.5 0 0 1 18.5 16H9l-5 4z',
+  mail: 'M3.5 6A1.5 1.5 0 0 1 5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z M4 7l8 6 8-6',
+  music: 'M9.5 18V6l10-2v11 M9.5 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M19.5 15a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  news: 'M5 4.5h13v15H5z M18 8.5h1.5v9a2 2 0 0 1-2 2 M8 8.5h7M8 12h7M8 15.5h4.5',
+  cart: 'M4 5h2l2.4 11h9.8L20 8H7 M10 20a1 1 0 1 0 0 .01 M17 20a1 1 0 1 0 0 .01',
+  folder: 'M4 7.5A1.5 1.5 0 0 1 5.5 6h4L12 8.5h6.5A1.5 1.5 0 0 1 20 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z',
+  power: 'M12 3.5V12 M6.3 6.5a8 8 0 1 0 11.4 0',
+  motion: 'M4 12h4l2.5-6 4 12L17 12h3',
+  link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 1 0-6.4-6.4l-1.5 1.5 M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 1 0 6.4 6.4l1.5-1.5',
+  key: 'M15 10a5.5 5.5 0 1 1-5.5-5.5A5.5 5.5 0 0 1 15 10z M11 14L4 21 M7.5 17.5h3M5 20h3',
+  expand: 'M9 4.5H4.5V9 M15 4.5h4.5V9 M9 19.5H4.5V15 M15 19.5h4.5V15',
 };
 function iconSvg(name, size = 17) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -174,7 +189,7 @@ function closeTopOverlay() {
 // Ask dialog: prompt()/confirm() do not exist in Electron renderers, so
 // group naming / uninstall / clear-data use this animated dialog instead.
 let askResolve = null;
-function ask({ title, text = '', label = null, value = '', okText = 'OK', danger = false, colors = null }) {
+function ask({ title, text = '', label = null, value = '', okText = 'OK', danger = false, colors = null, extraText = null }) {
   return new Promise((resolve) => {
     askResolve = resolve;
     $('#ask-title').textContent = title;
@@ -197,6 +212,16 @@ function ask({ title, text = '', label = null, value = '', okText = 'OK', danger
       }
     }
     const ok = $('#ask-ok');
+    let extra = $('#ask-extra');
+    if (!extra) {
+      extra = el('button', 'ghost-btn'); extra.id = 'ask-extra';
+      ok.parentElement.insertBefore(extra, ok);
+    }
+    extra.hidden = !extraText;
+    if (extraText) {
+      extra.textContent = extraText;
+      extra.onclick = () => done({ value: 'extra', color: picked });
+    }
     ok.textContent = okText;
     ok.className = danger ? 'danger-btn' : 'primary-btn';
     const done = (result) => { askResolve = null; closeOverlay('ask-overlay'); resolve(result); };
@@ -212,6 +237,7 @@ function applyTheme() {
   document.documentElement.dataset.platform = S.platform || 'linux';
   document.documentElement.dataset.scheme = S.scheme;
   document.documentElement.dataset.style = S.settings.style;
+  document.documentElement.style.colorScheme = S.scheme;
   document.body.classList.toggle('reduce-motion', !!S.settings.reduceMotion);
   const side = S.settings.tabStrip === 'side';
   $('#sidetabs').hidden = !side;
@@ -258,9 +284,11 @@ function updateTabNode(node, tab) {
   node.title = tab.title + '\n' + core.domainOf(tab.url)
     + (tab.sleeping ? '\nSleeping — click to wake' : '')
     + (tab.muted ? '\nMuted' : tab.audible ? '\nPlaying audio' : '');
-  if (refs.img.getAttribute('src') !== (tab.favicon || '')) {
+  const favSrc = tab.kind === 'newtab' ? '../../assets/icon.png'
+    : core.faviconForUrl(tab.url, tab.favicon) || '../../assets/icon.png';
+  if (refs.img.getAttribute('src') !== favSrc) {
     refs.img.style.visibility = '';
-    refs.img.src = tab.favicon || '';
+    refs.img.src = favSrc;
   }
   refs.titleEl.textContent = tab.title;
   refs.sleepIcon.hidden = !tab.sleeping;
@@ -286,7 +314,7 @@ function tabElement(tab) {
   node.draggable = true;
   node.setAttribute('role', 'tab');
   const img = el('img', 'fav'); img.alt = '';
-  img.onerror = () => { img.style.visibility = 'hidden'; };
+  img.onerror = () => { if (!img.src.endsWith('assets/icon.png')) img.src = '../../assets/icon.png'; };
   const sleepIcon = el('span', 'tab-sleep');
   sleepIcon.appendChild(iconSvg('sleep', 14));
   sleepIcon.title = 'Sleeping — click to wake';
@@ -376,7 +404,9 @@ async function showPreview(node, tab) {
     media.src = info.thumbnail; media.hidden = false; fallback.hidden = true;
   } else {
     media.removeAttribute('src'); media.hidden = true; fallback.hidden = false;
-    $('#tab-preview-icon').src = (info && info.favicon) || tab.favicon || '../../assets/icon.png';
+    const pvIcon = $('#tab-preview-icon');
+    pvIcon.onerror = () => { if (!pvIcon.src.endsWith('assets/icon.png')) pvIcon.src = '../../assets/icon.png'; };
+    pvIcon.src = core.faviconForUrl(tab.url, (info && info.favicon) || tab.favicon) || '../../assets/icon.png';
     $('#tab-preview-state').textContent = tab.sleeping
       ? 'Sleeping — click to wake'
       : (info && info.loading) ? 'Loading…' : 'No preview yet — open the tab once';
@@ -436,9 +466,10 @@ function renderTabs() {
       const group = W.groups.find((g) => g.id === tab.groupId);
       if (group) {
         const chip = el('button', 'group-chip');
-        if (group.collapsed) chip.appendChild(iconSvg('chevRight', 12));
+        chip.appendChild(iconSvg(group.collapsed ? 'chevRight' : 'group', 12));
         chip.appendChild(el('span', '', group.name));
         chip.style.background = group.color;
+        chip.style.color = core.readableTextOn(group.color);
         chip.title = group.name + ' — click to ' + (group.collapsed ? 'expand' : 'collapse') + ', right-click for options';
         chip.addEventListener('click', () => api.send('tab-action', { action: 'collapse-group', value: { groupId: group.id } }));
         chip.addEventListener('contextmenu', (e) => { e.preventDefault(); showGroupMenu(e.clientX, e.clientY, group); });
@@ -483,12 +514,17 @@ function renderTabs() {
   }
   // toolbar + content visibility
   const tab = activeTab();
+  const onNewTab = !!(tab && tab.kind === 'newtab');
   const onHome = W.activeId === 'home' || !tab;
   $('#home').style.display = onHome && IS_MAIN ? '' : 'none';
-  $('#content').hidden = onHome;
-  $('#toolbar').hidden = onHome;
-  if (tab) {
-    $('#address-icon').src = tab.favicon || '';
+  $('#newtab').hidden = !onNewTab;
+  if (onNewTab) renderNewTab();
+  $('#content').hidden = onHome || onNewTab;
+  $('#toolbar').hidden = onHome || onNewTab;
+  if (tab && !onNewTab) {
+    const addrIcon = $('#address-icon');
+    addrIcon.onerror = () => { if (!addrIcon.src.endsWith('assets/icon.png')) addrIcon.src = '../../assets/icon.png'; };
+    addrIcon.src = core.faviconForUrl(tab.url, tab.favicon) || '../../assets/icon.png';
     $('#address-text').textContent = tab.title + '  ·  ' + core.domainOf(tab.url);
     $('#address').title = tab.url + '\nClick to search tabs, apps and history · right-click for options';
     const badge = $('#address-badge');
@@ -577,6 +613,7 @@ function showTabMenu(x, y, tab) {
     { label: tab.pinned ? 'Unpin tab' : 'Pin tab', icon: 'pin', click: act(tab.pinned ? 'unpin' : 'pin') },
     { label: tab.muted ? 'Unmute tab' : 'Mute tab', icon: tab.muted ? 'sound' : 'mute', click: act(tab.muted ? 'unmute' : 'mute') },
     { label: 'Reload', icon: 'reload', kbd: 'Ctrl+R', click: act('reload') },
+    { label: 'Another tab of this site', icon: 'plus', click: act('new-tab-of-site') },
     { label: 'Duplicate tab', icon: 'duplicate', click: act('duplicate') },
     { label: 'Duplicate as 2nd account', icon: 'account', click: act('duplicate-account') },
     '-',
@@ -657,7 +694,8 @@ function showCatalogMenu(x, y, appEntry) {
         const res = await api.installCatalogDuplicate(appEntry.id);
         if (res.ok) toast('Another ' + appEntry.name + ' account added to My Apps.');
       } },
-      { label: 'App settings', icon: 'gear', click: () => openAppSettings(installed[0]) },
+      { label: 'Refresh icon & shortcut', icon: 'reload', click: () => refreshIcons(installed[0]) },
+    { label: 'App settings', icon: 'gear', click: () => openAppSettings(installed[0]) },
     );
   } else {
     items.push({ label: 'Download this app', icon: 'download', click: () => {
@@ -684,6 +722,7 @@ function showInstalledMenu(x, y, inst) {
       const res = await api.duplicateAccount(inst.instanceId);
       if (res.ok) toast('Second account added with its own separate login.');
     } },
+    { label: 'Refresh icon & shortcut', icon: 'reload', click: () => refreshIcons(inst) },
     { label: 'App settings', icon: 'gear', click: () => openAppSettings(inst) },
     '-',
     { label: 'Copy website address', icon: 'copy', click: async () => { await api.copyText(inst.url); toast('Address copied.'); } },
@@ -696,6 +735,56 @@ function showInstalledMenu(x, y, inst) {
     } },
   ], inst.name);
 }
+
+// ---------- refresh icons / paste a link ----------
+async function refreshIcons(inst) {
+  toast(inst ? 'Refreshing ' + inst.name + ' icon…' : 'Refreshing app icons…');
+  try {
+    const res = await api.refreshIcons(inst ? inst.instanceId : null);
+    if (res.failed && res.failed.length) {
+      toast('Icons refreshed for ' + res.refreshed + ' app(s). Could not refresh: ' + res.failed.join(', ') + '.');
+    } else if (!res.total) toast('No apps yet — download one first, then refresh its icon.');
+    else toast(res.shortcuts
+      ? 'App icons and shortcuts refreshed (' + res.refreshed + ').'
+      : 'App icons refreshed (' + res.refreshed + '). Shortcuts are off in Settings.');
+    renderHome();
+  } catch { toast('Icon refresh failed. Check your connection and try again.'); }
+}
+async function handlePastedLink(text) {
+  const parsed = core.parsePastedLink(text);
+  if (!parsed.ok) return false;
+  let res = await api.openPastedLink(parsed.url);
+  if (res && res.needsChoice) {
+    const choice = await ask({
+      title: 'Open this link?',
+      text: parsed.url + '\n\nThis site is not in My Apps yet. Add it as an app (its own login and shortcut), or open it once in a tab without adding it.',
+      okText: 'Add as app & open', extraText: 'Open once',
+    });
+    if (!choice) return true;
+    res = await api.openPastedLink(parsed.url, choice.value === 'extra' ? 'once' : 'add');
+  }
+  if (res && res.ok) {
+    toast(res.focused ? 'That page is already open — showing it.'
+      : res.added ? res.appName + ' added to My Apps and opened.'
+        : 'Opened in ' + (res.appName || 'its app') + '.');
+  } else if (res && res.error) toast(res.error);
+  return true;
+}
+api.on('paste-choice', (res) => { if (res && res.url) handlePastedLink(res.url); });
+// Paste a link anywhere in Appcrate chrome (Explore, address area) and
+// it opens in its app. Pasting into a text field stays normal typing —
+// the palette/search fields turn a pasted link into an "Open" result.
+document.addEventListener('paste', (e) => {
+  const target = e.target;
+  const editable = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+    || target.isContentEditable);
+  if (editable) return;
+  const text = e.clipboardData && e.clipboardData.getData('text');
+  if (text && core.parsePastedLink(text).ok) {
+    e.preventDefault();
+    handlePastedLink(text);
+  }
+});
 
 // ---------- disk-space warning ----------
 function showSpaceWarning(warning, appName, onContinue) {
@@ -789,7 +878,6 @@ function iconImg(src, cls, opts = {}) {
 function catalogIcon(appEntry, eager) {
   return iconImg(core.bundledCatalogIcon(appEntry.id), null, {
     category: appEntry.category, eager: !!eager,
-    fallbacks: [core.faviconUrl(appEntry.url)],
   });
 }
 function matches(name, extra) {
@@ -817,7 +905,9 @@ function catalogActions(appEntry) {
     actions.appendChild(el('span', 'tag drm', 'Failed'));
   } else if (installedCount) {
     const inst = S.installed.find((a) => a.catalogId === appEntry.id);
-    const open = el('button', 'primary-btn', 'Open');
+    const open = el('button', 'primary-btn', S.running.includes(inst.instanceId) ? 'Show' : 'Open');
+    open.title = S.running.includes(inst.instanceId)
+      ? 'Already running — show it (never a second copy)' : 'Open ' + appEntry.name;
     open.addEventListener('click', () => api.openApp(inst.instanceId));
     const again = el('button', 'ghost-btn', '2nd account');
     again.title = 'Download another copy with its own separate login';
@@ -864,54 +954,98 @@ function rankedRow(appEntry, rank) {
 }
 let popularExpanded = false;
 function renderExplore() {
+  // Sections that make sense, no repeats: My Apps holds what you have;
+  // Most popular / Popular for you only suggest apps you do NOT have
+  // yet, and never repeat each other. Searching or picking a category
+  // hides both — then My Apps + All apps are the whole story.
   const searching = searchText.trim().length > 0;
-  $('#popular-section').style.display = searching ? 'none' : '';
-  $('#foryou-section').style.display = searching ? 'none' : '';
-  if (searching) return;
+  const browsing = !searching && category === 'All';
+  $('#popular-section').style.display = browsing ? '' : 'none';
+  $('#foryou-section').style.display = 'none';
+  if (!browsing) return;
   const byId = (id) => S.catalog.APPS.find((a) => a.id === id);
-  const popularIds = popularExpanded ? S.catalog.POPULAR : S.catalog.POPULAR.slice(0, 8);
+  const installedIds = new Set(S.installed.map((a) => a.catalogId).filter(Boolean));
+  const popularNotInstalled = S.catalog.POPULAR.filter((id) => !installedIds.has(id));
+  const popularIds = popularExpanded ? popularNotInstalled : popularNotInstalled.slice(0, 8);
   const list = $('#popular-list');
   list.innerHTML = '';
-  popularIds.forEach((id, i) => { const e = byId(id); if (e) list.appendChild(rankedRow(e, i + 1)); });
+  // True rank numbers: gaps are the apps already in My Apps.
+  popularIds.forEach((id) => {
+    const e = byId(id);
+    if (e) list.appendChild(rankedRow(e, S.catalog.POPULAR.indexOf(id) + 1));
+  });
   $('#popular-see-all').textContent = popularExpanded ? 'Show less' : 'See all';
+  if (!popularIds.length) {
+    const e = el('p', 'empty empty-state'); e.append(iconSvg('check', 16), el('span', '', 'You already have the most popular apps — they are in My Apps above.')); list.appendChild(e);
+  }
+  if (!S.settings.personalize) return; // off: no duplicate of Most popular
   const forYou = core.popularForYou(S.catalog, S.usage || core.emptyUsage(),
-    S.installed.map((a) => a.catalogId).filter(Boolean), 6);
-  $('#foryou-note').textContent = !S.settings.personalize
-    ? '· personalization is off'
-    : forYou.personalized ? '· based on what you use, only on this PC' : '· install and open apps and this learns what you like';
+    [...installedIds], 16);
+  if (!forYou.personalized) return; // nothing learned yet: say nothing twice
+  const fyIds = forYou.ids.filter((id) => !popularIds.includes(id)).slice(0, 6);
+  if (!fyIds.length) return;
+  $('#foryou-section').style.display = '';
+  $('#foryou-note').textContent = '';
   const fy = $('#foryou-list');
   fy.innerHTML = '';
-  const fyIds = S.settings.personalize ? forYou.ids : S.catalog.POPULAR.slice(0, 6);
   fyIds.forEach((id, i) => { const e = byId(id); if (e) fy.appendChild(rankedRow(e, i + 1)); });
 }
-
 function renderHome() {
   if (!IS_MAIN) return;
   const row = $('#category-row');
   row.innerHTML = '';
+  const CAT_ICONS = { All: 'crate', Video: 'video', AI: 'sparkle', 'Chat & Social': 'chat',
+    'Mail & Productivity': 'mail', Music: 'music', 'News & Reading': 'news', 'Shopping & More': 'cart' };
   for (const cat of ['All', ...S.catalog.CATEGORIES]) {
-    const chip = el('button', 'chip' + (category === cat ? ' active' : ''), cat);
+    const chip = el('button', 'chip' + (category === cat ? ' active' : ''));
+    chip.append(iconSvg(CAT_ICONS[cat] || 'crate', 15), el('span', '', cat));
     chip.addEventListener('click', () => { category = cat; renderHome(); });
     row.appendChild(chip);
   }
-  // installed
+  // Pasted link in search: offer to open it right there.
+  const pasteBanner = $('#paste-banner');
+  const pasted = core.parsePastedLink(searchText);
+  if (pasted.ok) {
+    pasteBanner.hidden = false;
+    pasteBanner.innerHTML = '';
+    const match = core.matchInstalledForUrl(S.installed, pasted.url);
+    pasteBanner.append(
+      iconSvg('external', 16),
+      el('span', '', match
+        ? 'Open this link in ' + match.name + ': ' + pasted.url
+        : 'Open this link: ' + pasted.url));
+    const go = el('button', 'primary-btn', match ? 'Open in ' + match.name : 'Open link');
+    go.addEventListener('click', () => handlePastedLink(pasted.url));
+    pasteBanner.appendChild(go);
+  } else pasteBanner.hidden = true;
+  // installed — category buttons filter My Apps too, so the chips and
+  // the sections below them always tell the same story.
   const lib = $('#library-grid');
   lib.innerHTML = '';
-  const installed = S.installed.filter((a) => matches(a.name, a.url))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name));
+  const installed = S.installed.filter((a) => {
+    const entry = S.catalog.APPS.find((x) => x.id === a.catalogId);
+    const inCategory = category === 'All' || (entry && entry.category === category);
+    return inCategory && matches(a.name, a.url);
+  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.name.localeCompare(b.name));
   $('#installed-count').textContent = S.installed.length ? `· ${S.installed.length}` : '';
-  $('#library-empty').hidden = installed.length > 0;
+  const searching = searchText.trim().length > 0;
+  $('#library-section').style.display =
+    (installed.length || (!searching && category === 'All')) ? '' : 'none';
+  $('#library-empty').hidden = installed.length > 0 || S.installed.length > 0;
   for (const inst of installed) {
     const entry = S.catalog.APPS.find((a) => a.id === inst.catalogId);
     const card = el('div', 'card');
     const top = el('div', 'card-top');
     top.appendChild(iconImg(
-      inst.icon && !/^https?:/.test(inst.icon) ? inst.icon
-        : (inst.catalogId ? core.bundledCatalogIcon(inst.catalogId) : inst.icon),
+      // Bundled real icon first for catalog/known sites: a stale
+      // fetched generic (Google "G" for Gmail) in inst.icon must
+      // never show in My Apps.
+      inst.catalogId ? core.bundledCatalogIcon(inst.catalogId)
+        : core.faviconForUrl(inst.url, inst.icon && !/^https?:/.test(inst.icon) ? inst.icon : ''),
       null, {
         category: entry ? entry.category : undefined, eager: true,
-        url: (!inst.catalogId && (!inst.icon || inst.icon.includes('google.com/s2'))) ? inst.url : undefined,
-        fallbacks: [core.faviconUrl(inst.url)],
+        url: (!inst.catalogId && !core.bundledIconIdForUrl(inst.url)
+          && (!inst.icon || inst.icon.includes('google.com/s2'))) ? inst.url : undefined,
       }));
     const nameWrap = el('div');
     const name = el('div', 'card-name');
@@ -952,13 +1086,16 @@ function renderHome() {
   grid.innerHTML = '';
   const apps = S.catalog.APPS.filter((a) =>
     (category === 'All' || a.category === category) && matches(a.name, a.category + ' ' + a.description));
-  $('#catalog-count').textContent = `· ${S.catalog.APPS.length} apps you can download`;
+  $('#catalog-count').textContent = `· ${S.catalog.APPS.length} apps`;
+  $('#catalog-section').querySelector('h2').firstChild.textContent =
+    searching ? 'Apps matching your search ' : category === 'All' ? 'All apps ' : category + ' apps ';
   renderExplore();
   const emptyEl = $('#catalog-empty');
   emptyEl.hidden = apps.length > 0;
   if (!apps.length && searchText.trim()) {
     emptyEl.innerHTML = '';
-    emptyEl.appendChild(document.createTextNode('No app called “' + searchText.trim() + '” in the catalog yet. '));
+    emptyEl.append(iconSvg('search', 16),
+      el('span', '', 'No app called “' + searchText.trim() + '” in the catalog yet.'));
     const addBtn = el('button', 'primary-btn', 'Add as custom app');
     addBtn.style.height = '34px';
     addBtn.addEventListener('click', () => {
@@ -995,22 +1132,28 @@ function renderHome() {
 }
 
 // ---------- settings popup ----------
-function toggleRow(label, desc, value, onChange) {
+function rowLeft(icon, label, desc) {
+  const left = el('div', 'setting-left');
+  const ic = el('span', 'setting-icon');
+  ic.appendChild(iconSvg(icon || 'crate', 17));
+  const text = el('div');
+  text.appendChild(el('div', 'label', label));
+  if (desc) text.appendChild(el('div', 'desc', desc));
+  left.append(ic, text);
+  return left;
+}
+function toggleRow(label, desc, value, onChange, icon) {
   const row = el('div', 'setting-row');
-  const left = el('div');
-  left.appendChild(el('div', 'label', label));
-  if (desc) left.appendChild(el('div', 'desc', desc));
+  const left = rowLeft(icon, label, desc);
   const t = el('button', 'toggle' + (value ? ' on' : ''));
   t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', String(!!value));
   t.addEventListener('click', () => onChange(!value));
   row.append(left, t);
   return row;
 }
-function segRow(label, desc, options, value, onChange) {
+function segRow(label, desc, options, value, onChange, icon) {
   const row = el('div', 'setting-row');
-  const left = el('div');
-  left.appendChild(el('div', 'label', label));
-  if (desc) left.appendChild(el('div', 'desc', desc));
+  const left = rowLeft(icon, label, desc);
   const seg = el('div', 'seg');
   for (const [val, text] of options) {
     const b = el('button', value === val ? 'selected' : '', text);
@@ -1021,6 +1164,7 @@ function segRow(label, desc, options, value, onChange) {
   return row;
 }
 const STYLE_SWATCH = {
+  default: 'linear-gradient(135deg,#111111 50%,#ffffff 50%)',
   graphite: '#8b93a7', crimson: '#e5484d', ocean: '#1f9dcc', violet: '#8b5cf6',
   sunset: '#f0762b', forest: '#2f9e63', ice: '#38b6d3', rose: '#ec4899',
   amber: '#d97706', meadow: '#65a30d',
@@ -1029,7 +1173,18 @@ function renderSettings() {
   const body = $('#settings-body');
   const keepScroll = body.scrollTop;
   body.innerHTML = '';
-  const set = async (patch) => { S.settings = await api.setSettings(patch); renderSettings(); };
+  const set = async (patch) => {
+    // Appearance switches paint NOW, in this click — no waiting on the
+    // IPC round-trip, no tab reload. Main then persists + repaints the
+    // native frame/overlay and broadcasts the same values back.
+    if (patch.mode || patch.style) {
+      S.settings = { ...S.settings, ...patch };
+      S.scheme = core.resolveScheme(S.settings, systemDarkQuery.matches);
+      applyTheme(); renderSettings();
+    }
+    S.settings = await api.setSettings(patch);
+    renderSettings();
+  };
   const sectionHead = (icon, text) => {
     const h = el('h3', 'section-head');
     h.append(iconSvg(icon, 15), el('span', '', text));
@@ -1037,19 +1192,45 @@ function renderSettings() {
   };
   body.appendChild(sectionHead('appearance', 'Appearance'));
   const modeRow = el('div', 'mode-row');
-  for (const [mode, text] of [['dark', 'Dark'], ['light', 'Light'], ['device', 'Device']]) {
-    const b = el('button', 'mode-btn' + (S.settings.mode === mode ? ' selected' : ''), text);
+  const MODES_UI = [
+    ['dark', 'Dark', 'sleep', 'Always dark'],
+    ['light', 'Light', 'sun', 'Always light'],
+    ['device', 'Device', 'monitor', 'Follows your system'],
+  ];
+  for (const [mode, text, icon, hint] of MODES_UI) {
+    const selected = S.settings.mode === mode;
+    const b = el('button', 'mode-btn' + (selected ? ' selected' : ''));
+    b.setAttribute('aria-pressed', String(selected));
+    b.dataset.mode = mode;
+    const preview = el('span', 'mode-preview mp-' + mode);
+    const mpFrame = el('span', 'mp-frame');
+    mpFrame.append(el('span', 'mp-dot'), el('span', 'mp-dot'), el('span', 'mp-dot'));
+    const mpBody = el('span', 'mp-body');
+    mpBody.append(el('span', 'mp-line'), el('span', 'mp-line short'));
+    preview.append(mpFrame, mpBody);
+    const label = el('span', 'mode-label');
+    const check = el('span', 'mode-check');
+    check.appendChild(iconSvg('check', 14));
+    label.append(iconSvg(icon, 16), el('span', '', text), check);
+    b.append(preview, label, el('span', 'mode-hint', hint));
     b.addEventListener('click', () => set({ mode }));
     modeRow.appendChild(b);
   }
   body.appendChild(modeRow);
   body.appendChild(sectionHead('color', 'Style · Optional'));
+  body.appendChild(el('p', 'section-sub',
+    'Default is real Dark and real Light with no tint. Pick a style only if you want one.'));
   const grid = el('div', 'style-grid');
   for (const style of core.STYLES) {
     const b = el('button', 'style-btn' + (S.settings.style === style.id ? ' selected' : ''));
+    b.setAttribute('aria-pressed', String(S.settings.style === style.id));
+    b.dataset.style = style.id;
     const sw = el('span', 'style-swatch'); sw.style.background = STYLE_SWATCH[style.id];
     b.append(sw, el('span', '', style.name));
     if (style.isNew) b.appendChild(el('span', 'tag', 'NEW'));
+    const check = el('span', 'style-check');
+    check.appendChild(iconSvg('check', 13));
+    b.appendChild(check);
     b.addEventListener('click', () => set({ style: style.id }));
     grid.appendChild(b);
   }
@@ -1057,39 +1238,46 @@ function renderSettings() {
 
   body.appendChild(sectionHead('tab', 'Tabs'));
   body.appendChild(segRow('Open apps as', 'Each app can override this in its own settings.',
-    [['window', 'Own window'], ['tab', 'Tab']], S.settings.openMode, (v) => set({ openMode: v })));
+    [['window', 'Own window'], ['tab', 'Tab']], S.settings.openMode, (v) => set({ openMode: v }), 'window'));
   body.appendChild(segRow('Tab strip', 'Horizontal on top, or vertical on the side.',
-    [['top', 'Top'], ['side', 'Side']], S.settings.tabStrip, (v) => set({ tabStrip: v })));
+    [['top', 'Top'], ['side', 'Side']], S.settings.tabStrip, (v) => set({ tabStrip: v }), 'tab'));
   body.appendChild(toggleRow('Restore tabs on launch', 'Reopen your tabs, pins and groups where you left them. Restored tabs sleep until clicked.',
-    S.settings.restoreSession, (v) => set({ restoreSession: v })));
+    S.settings.restoreSession, (v) => set({ restoreSession: v }), 'history'));
   body.appendChild(toggleRow('Sleep idle tabs', 'Frees RAM after 30 minutes idle. Tabs playing audio or video never sleep.',
-    S.settings.sleepTabs, (v) => set({ sleepTabs: v })));
+    S.settings.sleepTabs, (v) => set({ sleepTabs: v }), 'sleep'));
 
   body.appendChild(sectionHead('sliders', 'General'));
   body.appendChild(toggleRow('Notifications', 'Let web apps show desktop notifications (per-app switch in app settings).',
-    S.settings.notifications, (v) => set({ notifications: v })));
+    S.settings.notifications, (v) => set({ notifications: v }), 'bell'));
   body.appendChild(toggleRow('Minimize to tray on close', 'Closing the main window keeps Appcrate in the tray instead of quitting.',
-    S.settings.minimizeToTray, (v) => set({ minimizeToTray: v })));
+    S.settings.minimizeToTray, (v) => set({ minimizeToTray: v }), 'tray'));
   body.appendChild(toggleRow('Create shortcut when installing', 'Add a launcher for each downloaded app (Start Menu/Desktop, Applications, or app menu) that opens it directly.',
-    S.settings.createShortcuts, (v) => set({ createShortcuts: v })));
+    S.settings.createShortcuts, (v) => set({ createShortcuts: v }), 'link'));
+  const refreshRow = el('div', 'setting-row');
+  const refreshLeft = rowLeft('reload', 'Refresh app icons',
+    'Icons or desktop shortcuts look blank or wrong? This refetches every app\'s real icon and rewrites its shortcut.');
+  const refreshBtn = el('button', 'ghost-btn', 'Refresh icons');
+  refreshBtn.addEventListener('click', async () => {
+    refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…';
+    await refreshIcons(null);
+    refreshBtn.disabled = false; refreshBtn.textContent = 'Refresh icons';
+  });
+  refreshRow.append(refreshLeft, refreshBtn);
+  body.appendChild(refreshRow);
   body.appendChild(toggleRow('Launch Appcrate on startup', '', S.settings.launchOnStartup,
-    (v) => set({ launchOnStartup: v })));
+    (v) => set({ launchOnStartup: v }), 'power'));
   body.appendChild(toggleRow('Popular for you', 'Rank suggestions from what you install, open and search. Stored only on this PC, never sent anywhere.',
-    S.settings.personalize, (v) => set({ personalize: v })));
+    S.settings.personalize, (v) => set({ personalize: v }), 'sparkle'));
   const resetRow = el('div', 'setting-row');
-  const resetLeft = el('div');
-  resetLeft.appendChild(el('div', 'label', 'Reset suggestions'));
-  resetLeft.appendChild(el('div', 'desc', 'Forget what Appcrate learned about what you use.'));
+  const resetLeft = rowLeft('sparkle', 'Reset suggestions', 'Forget what Appcrate learned about what you use.');
   const resetBtn = el('button', 'ghost-btn', 'Reset');
   resetBtn.addEventListener('click', async () => { await api.resetUsage(); toast('Suggestions reset.'); });
   resetRow.append(resetLeft, resetBtn);
   body.appendChild(resetRow);
   body.appendChild(toggleRow('Reduce motion', 'Turn off interface animations.', S.settings.reduceMotion,
-    (v) => set({ reduceMotion: v })));
+    (v) => set({ reduceMotion: v }), 'motion'));
   const dlRow = el('div', 'setting-row');
-  const dlLeft = el('div');
-  dlLeft.appendChild(el('div', 'label', 'Downloads folder'));
-  dlLeft.appendChild(el('div', 'desc', S.settings.downloadDir || 'Your system Downloads folder'));
+  const dlLeft = rowLeft('folder', 'Downloads folder', S.settings.downloadDir || 'Your system Downloads folder');
   const dlBtn = el('button', 'ghost-btn', 'Choose…');
   dlBtn.addEventListener('click', async () => {
     const dir = await api.chooseDownloadDir();
@@ -1105,9 +1293,7 @@ function renderSettings() {
   api.storageInfo().then((info) => {
     storageBox.innerHTML = '';
     const head = el('div', 'setting-row');
-    const hl = el('div');
-    hl.appendChild(el('div', 'label', 'Appcrate uses ' + info.totalText));
-    hl.appendChild(el('div', 'desc', info.space.freeText + ' free on ' + info.space.drive));
+    const hl = rowLeft('storage', 'Appcrate uses ' + info.totalText, info.space.freeText + ' free on ' + info.space.drive);
     const clearAll = el('button', 'ghost-btn', 'Clear all caches');
     clearAll.addEventListener('click', async () => {
       await api.clearCache(null);
@@ -1118,8 +1304,8 @@ function renderSettings() {
     storageBox.appendChild(head);
     for (const appInfo of info.perApp) {
       const row = el('div', 'storage-row');
-      const img = el('img'); img.src = appInfo.icon || ''; img.alt = '';
-      img.onerror = () => { img.src = '../../assets/icon.png'; };
+      const img = el('img'); img.src = appInfo.icon || '../../assets/icon.png'; img.alt = '';
+      img.onerror = () => { if (!img.src.endsWith('assets/icon.png')) img.src = '../../assets/icon.png'; };
       row.append(img, el('span', 'nm', appInfo.name), el('span', 'sz', appInfo.sizeText));
       const clear = el('button', 'ghost-btn', 'Clear cache');
       clear.addEventListener('click', async () => {
@@ -1135,7 +1321,7 @@ function renderSettings() {
 
   body.appendChild(segRow('Cache limit per app', 'Caches bigger than this are trimmed automatically so Appcrate stays small on disk.',
     [[100, '100 MB'], [250, '250 MB'], [500, '500 MB'], [1024, '1 GB']],
-    S.settings.cacheLimitMB, (v) => set({ cacheLimitMB: v })));
+    S.settings.cacheLimitMB, (v) => set({ cacheLimitMB: v }), 'storage'));
   body.appendChild(sectionHead('update', 'Updates'));
   const box = el('div', 'update-box');
   const row = el('div', 'row');
@@ -1167,12 +1353,27 @@ function renderSettings() {
     };
   });
   body.appendChild(box);
-  const aboutLogo = el('img'); aboutLogo.src = '../../assets/icon.png';
-  aboutLogo.style.cssText = 'width:54px;height:54px;border-radius:14px;margin-top:16px';
-  body.appendChild(aboutLogo);
+  body.appendChild(sectionHead('crate', 'About'));
+  const aboutRow = el('div', 'setting-row about-row');
+  const aboutLeft = el('div', 'about-left');
+  const aboutLogo = el('img'); aboutLogo.src = '../../assets/icon.png'; aboutLogo.alt = '';
+  aboutLogo.className = 'about-logo';
+  const aboutText = el('div');
+  aboutText.appendChild(el('div', 'label', 'Appcrate ' + S.version));
+  aboutText.appendChild(el('div', 'desc', 'Turn any website into its own app — own window or tab, own login. Free and open source.'));
+  aboutLeft.append(aboutLogo, aboutText);
+  const aboutBtns = el('div', 'about-btns');
+  const ghBtn = el('button', 'ghost-btn', 'GitHub');
+  ghBtn.addEventListener('click', () =>
+    api.send('open-external', 'https://github.com/Makerxm800/Appcrate'));
+  const licBtn = el('button', 'ghost-btn', 'Licenses');
+  licBtn.title = 'MIT license, Appcrate Sans (Oxanium, SIL OFL 1.1), and catalog icon credits';
+  licBtn.addEventListener('click', () =>
+    api.send('open-external', 'https://github.com/Makerxm800/Appcrate/blob/main/LICENSE'));
+  aboutBtns.append(ghBtn, licBtn);
+  aboutRow.append(aboutLeft, aboutBtns);
+  body.appendChild(aboutRow);
   requestAnimationFrame(() => { body.scrollTop = keepScroll; });
-  const about = el('p', 'hint', 'Appcrate is free and open source (MIT). Every installed app has its own isolated login session. Services marked DRM may refuse playback because they require Widevine. Appcrate Sans is Appcrate\'s own font, a modified derivative of Oxanium (SIL Open Font License 1.1).');
-  body.appendChild(about);
 }
 api.on('update-progress', (p) => {
   const bar = document.querySelector('.update-box .progress > div');
@@ -1202,25 +1403,42 @@ function openAppSettings(inst) {
   body.appendChild(iconField);
 
   body.appendChild(segRow('Open as', '', [['window', 'Own window'], ['tab', 'Tab']],
-    inst.openMode || S.settings.openMode, (v) => update({ openMode: v })));
+    inst.openMode || S.settings.openMode, (v) => update({ openMode: v }), 'window'));
   const zoomRow = el('div', 'setting-row');
-  const zoomLeft = el('div');
-  zoomLeft.appendChild(el('div', 'label', 'Zoom'));
-  zoomLeft.appendChild(el('div', 'desc', Math.round((inst.zoom || 1) * 100) + '%'));
+  const zoomLeft = rowLeft('zoomIn', 'Zoom', Math.round((inst.zoom || 1) * 100) + '%');
   const zoom = el('input'); zoom.type = 'range'; zoom.min = '0.5'; zoom.max = '2'; zoom.step = '0.05';
   zoom.value = inst.zoom || 1;
   zoom.addEventListener('change', () => update({ zoom: Number(zoom.value) }));
   zoomRow.append(zoomLeft, zoom);
   body.appendChild(zoomRow);
   body.appendChild(toggleRow('Always on top', 'Keep this app window above others.', inst.alwaysOnTop,
-    (v) => update({ alwaysOnTop: v })));
+    (v) => update({ alwaysOnTop: v }), 'pin'));
   body.appendChild(toggleRow('Mini player', 'Small always-on-top window — handy for video and music.', inst.mini,
-    (v) => update({ mini: v })));
+    (v) => update({ mini: v }), 'video'));
   body.appendChild(toggleRow('Notifications', 'Allow this app to show desktop notifications.', inst.notifications,
-    (v) => update({ notifications: v })));
-  body.appendChild(toggleRow('Open when Appcrate starts', '', inst.autoOpen, (v) => update({ autoOpen: v })));
-  body.appendChild(toggleRow('Pin to library top & tray', '', inst.pinned, (v) => update({ pinned: v })));
+    (v) => update({ notifications: v }), 'bell'));
+  body.appendChild(toggleRow('Open when Appcrate starts', '', inst.autoOpen, (v) => update({ autoOpen: v }), 'power'));
+  body.appendChild(toggleRow('Pin to library top & tray', '', inst.pinned, (v) => update({ pinned: v }), 'pin'));
 
+  const iconRow = el('div', 'setting-row');
+  const iconLeft = rowLeft('reload', 'App icon & shortcut', 'Blank or wrong icon on your desktop/taskbar? Refetch the real one and rewrite the shortcut.');
+  const iconBtn = el('button', 'ghost-btn', 'Refresh icon');
+  iconBtn.addEventListener('click', async () => {
+    iconBtn.disabled = true; iconBtn.textContent = 'Refreshing…';
+    await refreshIcons(inst);
+    iconBtn.disabled = false; iconBtn.textContent = 'Refresh icon';
+  });
+  iconRow.append(iconLeft, iconBtn);
+  body.appendChild(iconRow);
+  if (inst.permissions && Object.keys(inst.permissions).length) {
+    const permRow = el('div', 'setting-row');
+    const permLeft = rowLeft('shield', 'Site permissions',
+      Object.entries(inst.permissions).map(([k, v]) => k + ': ' + v).join(' · '));
+    const permBtn = el('button', 'ghost-btn', 'Reset');
+    permBtn.addEventListener('click', () => update({ permissions: {} }));
+    permRow.append(permLeft, permBtn);
+    body.appendChild(permRow);
+  }
   const actions = el('div', 'dialog-actions');
   actions.style.justifyContent = 'space-between';
   const left = el('div'); left.style.display = 'flex'; left.style.gap = '9px';
@@ -1293,13 +1511,16 @@ async function fetchCustom() {
   if (!res.ok) { err.textContent = res.error; err.hidden = false; return; }
   err.hidden = true;
   customInfo = res;
-  $('#custom-icon').src = res.icon;
+  const ci = $('#custom-icon');
+  ci.onerror = () => { if (!ci.src.endsWith('assets/icon.png')) ci.src = '../../assets/icon.png'; };
+  ci.src = res.icon || '../../assets/icon.png';
   $('#custom-name').value = res.name;
   $('#custom-preview').hidden = false;
   $('#custom-add').disabled = false;
 }
 $('#custom-fetch').addEventListener('click', fetchCustom);
 $('#custom-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') fetchCustom(); });
+$('#custom-url').addEventListener('paste', () => setTimeout(fetchCustom, 60));
 $('#custom-add').addEventListener('click', async () => {
   if (!customInfo) return;
   const name = $('#custom-name').value.trim() || customInfo.name;
@@ -1322,7 +1543,7 @@ async function openPalette() {
   await renderPalette('');
   setTimeout(() => input.focus(), 40);
 }
-const PALETTE_KIND = { tab: 'Open tab', installed: 'My app', catalog: 'Download', history: 'History' };
+const PALETTE_KIND = { link: 'Open link', tab: 'Open tab', installed: 'My app', catalog: 'Download', history: 'History' };
 async function renderPalette(q) {
   const seq = ++paletteSeq;
   const res = await api.paletteSearch(q);
@@ -1330,7 +1551,7 @@ async function renderPalette(q) {
   paletteItems = [];
   const box = $('#palette-results');
   box.innerHTML = '';
-  const groups = [['Open tabs', res.openTabs], ['My Apps', res.installed],
+  const groups = [['Pasted link', res.link], ['Open tabs', res.openTabs], ['My Apps', res.installed],
     ['Apps you can download', res.apps], ['History', res.history]];
   for (const [label, items] of groups) {
     if (!items || !items.length) continue;
@@ -1340,8 +1561,8 @@ async function renderPalette(q) {
       paletteItems.push(item);
       const node = el('div', 'palette-item' + (idx === paletteIndex ? ' selected' : ''));
       node.style.animationDelay = Math.min(idx * 18, 160) + 'ms';
-      const img = el('img'); img.src = item.favicon || ''; img.alt = '';
-      img.onerror = () => { img.src = '../../assets/icon.png'; };
+      const img = el('img'); img.src = core.faviconForUrl(item.url, item.favicon) || '../../assets/icon.png'; img.alt = '';
+      img.onerror = () => { if (!img.src.endsWith('assets/icon.png')) img.src = '../../assets/icon.png'; };
       const text = el('div');
       text.appendChild(el('div', 't', item.title));
       text.appendChild(el('div', 'u', (item.appName ? item.appName + ' · ' : '')
@@ -1354,8 +1575,9 @@ async function renderPalette(q) {
     }
   }
   if (!paletteItems.length) {
-    box.appendChild(el('div', 'palette-group',
-      'No matches — try an app name, a tab title, or a site you visited'));
+    const e = el('div', 'palette-group empty-state');
+    e.append(iconSvg('search', 16), el('span', '', 'No matches — try an app name, a tab title, or a site you visited'));
+    box.appendChild(e);
   }
 }
 function selectPalette(idx) {
@@ -1406,16 +1628,18 @@ async function renderHistory(q) {
   const box = $('#history-results');
   box.innerHTML = '';
   if (!historyItems.length) {
-    box.appendChild(el('div', 'history-empty', q
+    const e = el('div', 'history-empty empty-state');
+    e.append(iconSvg('history', 16), el('span', '', q
       ? 'Nothing in history matches “' + q + '”.'
       : 'No history yet. Open an app or a site and it will show up here, ready to reopen.'));
+    box.appendChild(e);
     return;
   }
   historyItems.forEach((item, idx) => {
     const node = el('div', 'history-item' + (idx === historyIndex ? ' selected' : ''));
     node.style.animationDelay = Math.min(idx * 16, 160) + 'ms';
-    const img = el('img'); img.src = item.favicon || ''; img.alt = '';
-    img.onerror = () => { img.src = '../../assets/icon.png'; };
+    const img = el('img'); img.src = core.faviconForUrl(item.url, item.favicon) || '../../assets/icon.png'; img.alt = '';
+    img.onerror = () => { if (!img.src.endsWith('assets/icon.png')) img.src = '../../assets/icon.png'; };
     const text = el('div');
     text.appendChild(el('div', 't', item.title));
     text.appendChild(el('div', 'u', (item.appName ? item.appName + ' · ' : '') + item.url));
@@ -1459,10 +1683,121 @@ $('#history-clear').addEventListener('click', async () => {
   toast('History cleared.');
 });
 
+// ---------- new tab page (+ / Ctrl+T) ----------
+// Explore shortcuts + search + paste-a-link, in this same window.
+// Picking an app opens/focuses it and closes this page, like a browser.
+let newTabQuery = '';
+function closeThisNewTab() {
+  const tab = activeTab();
+  if (tab && tab.kind === 'newtab') api.send('tab-close', tab.id);
+}
+function newTabCard(iconNode, name, sub, actionLabel, onClick) {
+  const card = el('button', 'newtab-card');
+  card.appendChild(iconNode);
+  const text = el('span', 'newtab-card-text');
+  text.append(el('span', 'newtab-card-name', name), el('span', 'newtab-card-sub', sub));
+  card.append(text, el('span', 'newtab-card-action', actionLabel));
+  card.addEventListener('click', onClick);
+  return card;
+}
+function renderNewTab() {
+  if (!S || !S.catalog) return;
+  const pasted = core.parsePastedLink(newTabQuery);
+  const q = pasted.ok ? '' : newTabQuery.trim().toLowerCase(); // a link is not a search filter
+  const pasteBox = $('#newtab-paste');
+  if (pasted.ok) {
+    pasteBox.hidden = false;
+    pasteBox.innerHTML = '';
+    const match = core.matchInstalledForUrl(S.installed, pasted.url);
+    pasteBox.append(iconSvg('external', 16),
+      el('span', '', match ? 'Open this link in ' + match.name : 'Open this link'));
+    const go = el('button', 'primary-btn', match ? 'Open in ' + match.name : 'Open link');
+    go.addEventListener('click', async () => { await handlePastedLink(pasted.url); closeThisNewTab(); });
+    pasteBox.appendChild(go);
+  } else pasteBox.hidden = true;
+  const appsBox = $('#newtab-apps');
+  appsBox.innerHTML = '';
+  const mine = S.installed.filter((a) => !q || a.name.toLowerCase().includes(q) || a.url.toLowerCase().includes(q));
+  $('#newtab-empty').hidden = mine.length > 0;
+  for (const inst of mine.slice(0, 12)) {
+    const entry = S.catalog.APPS.find((a) => a.id === inst.catalogId);
+    appsBox.appendChild(newTabCard(
+      iconImg(inst.catalogId ? core.bundledCatalogIcon(inst.catalogId)
+        : core.faviconForUrl(inst.url, inst.icon && !/^https?:/.test(inst.icon) ? inst.icon : ''),
+        null, { category: entry ? entry.category : undefined, eager: true,
+          url: (!inst.catalogId && !core.bundledIconIdForUrl(inst.url)
+            && (!inst.icon || inst.icon.includes('google.com/s2'))) ? inst.url : undefined }),
+      inst.name, entry ? entry.category : core.domainOf(inst.url),
+      S.running.includes(inst.instanceId) ? 'Show' : 'Open',
+      async () => { await api.openApp(inst.instanceId, 'tab'); closeThisNewTab(); }));
+  }
+  const popBox = $('#newtab-popular');
+  popBox.innerHTML = '';
+  const installedIds = new Set(S.installed.map((a) => a.catalogId).filter(Boolean));
+  const popular = S.catalog.POPULAR
+    .map((id) => S.catalog.APPS.find((a) => a.id === id)).filter(Boolean)
+    .filter((a) => !installedIds.has(a.id)
+      && (!q || a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q)))
+    .slice(0, 8);
+  for (const entry of popular) {
+    popBox.appendChild(newTabCard(catalogIcon(entry, true), entry.name, entry.category,
+      'Download', async () => {
+        const res = await downloadWithSpaceCheck(entry.name,
+          (force) => api.installCatalog(entry.id, force));
+        if (res && res.ok && res.instance) {
+          toast(entry.name + ' installed — opening it.');
+          await api.openApp(res.instance.instanceId, 'tab');
+          closeThisNewTab();
+        } else if (res && res.error) toast(res.error);
+      }));
+  }
+}
+$('#newtab-search').addEventListener('input', (e) => { newTabQuery = e.target.value; renderNewTab(); });
+$('#newtab-search').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter') return;
+  const pasted = core.parsePastedLink(newTabQuery);
+  if (pasted.ok) { await handlePastedLink(pasted.url); closeThisNewTab(); return; }
+  const first = document.querySelector('#newtab-apps .newtab-card, #newtab-popular .newtab-card');
+  if (first) first.click();
+});
+$('#newtab-explore').addEventListener('click', () => {
+  // Explore lives in the main window; never spawn an extra one from here.
+  if (IS_MAIN) { closeThisNewTab(); api.send('tab-activate', 'home'); }
+  else { api.send('nav', 'library'); }
+});
+
 // ---------- chrome wiring ----------
 $('#gear').addEventListener('click', () => { renderSettings(); showOverlay('settings-overlay'); });
-$('#new-tab').addEventListener('click', openPalette);
-$('#side-new-tab').addEventListener('click', openPalette);
+function newTabOfSite() {
+  const tab = activeTab();
+  api.send('tab-action', { action: 'new-tab-of-site', tabId: tab ? tab.id : null });
+}
+function newTabPage() {
+  const tab = activeTab();
+  api.send('tab-action', { action: 'new-tab-page', tabId: tab ? tab.id : null });
+  setTimeout(() => { const i = $('#newtab-search'); if (i) i.focus(); }, 120);
+}
+function showPlusMenu(x, y) {
+  const tab = activeTab();
+  const inst = tab && S.installed.find((a) => a.instanceId === tab.instanceId);
+  showMenu(x, y, [
+    { label: 'New tab page', icon: 'plus', kbd: 'Ctrl+T', click: newTabPage },
+    { label: inst ? 'Another tab of ' + inst.name : 'Another tab of this site',
+      icon: 'tab', disabled: !inst, title: 'Open a site first', click: newTabOfSite },
+    { label: 'Duplicate tab', icon: 'duplicate', disabled: !tab || tab.kind === 'newtab',
+      title: 'Open a site first',
+      click: () => api.send('tab-action', { action: 'duplicate', tabId: tab.id }) },
+    '-',
+    { label: 'Search tabs, apps and history', icon: 'search', kbd: 'Ctrl+K', click: openPalette },
+  ], 'New tab');
+}
+$('#new-tab').addEventListener('click', newTabPage);
+$('#side-new-tab').addEventListener('click', newTabPage);
+for (const id of ['#new-tab', '#side-new-tab']) {
+  $(id).addEventListener('contextmenu', (e) => { e.preventDefault(); showPlusMenu(e.clientX, e.clientY); });
+}
+$('#brand').addEventListener('click', () => api.send('nav', 'library'));
+$('#brand').title = 'Appcrate — Explore / My Apps';
 $('#palette-btn').addEventListener('click', openPalette);
 $('#history-btn').addEventListener('click', openHistory);
 $('#address').addEventListener('click', openPalette);
@@ -1472,6 +1807,8 @@ $('#address').addEventListener('contextmenu', (e) => {
   if (!tab) return;
   showMenu(e.clientX, e.clientY, [
     { label: 'Search tabs, apps and history', icon: 'search', kbd: 'Ctrl+K', click: openPalette },
+    { label: 'Paste a link and open it', icon: 'external', click: openPalette },
+    { label: 'Another tab of this site', icon: 'plus', click: newTabOfSite },
     { label: 'Copy page address', icon: 'copy', click: async () => { await api.copyText(tab.url); toast('Address copied.'); } },
     { label: 'Open page in your browser', icon: 'external', click: () => api.send('open-external', tab.url) },
     { label: 'History', icon: 'history', kbd: 'Ctrl+H', click: openHistory },
@@ -1544,7 +1881,8 @@ $('#popular-see-all').addEventListener('click', () => { popularExpanded = !popul
 })();
 
 api.on('shortcut', (action) => {
-  if (action === 'palette') openPalette();
+  if (action === 'new-tab-focus') { const i = $('#newtab-search'); if (i) i.focus(); }
+  else if (action === 'palette') openPalette();
   else if (action === 'history') openHistory();
   else if (action === 'find') openFind();
   else if (action === 'close-active-tab') {
@@ -1553,8 +1891,16 @@ api.on('shortcut', (action) => {
   }
 });
 api.on('download', (d) => { if (d.state === 'Download finished') toast('Downloaded ' + d.name); });
+const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+systemDarkQuery.addEventListener('change', () => {
+  if (S && S.settings.mode === 'device') {
+    S.scheme = core.resolveScheme(S.settings, systemDarkQuery.matches);
+    applyTheme();
+    if (!$('#settings-overlay').hidden) renderSettings();
+  }
+});
 api.on('app-state', (payload) => {
-  S = { ...S, ...payload };
+  S = { ...S, ...payload, installed: (payload.installed || []).filter((a) => !a.temporary) };
   applyTheme(); renderHome();
   if (!$('#settings-overlay').hidden) renderSettings();
 });
@@ -1563,6 +1909,7 @@ api.on('window-state', (payload) => { W = payload; renderTabs(); });
 (async () => {
   hydrateIcons();
   S = await api.getState();
+  S.installed = (S.installed || []).filter((a) => !a.temporary);
   W = S.window;
   if (!IS_MAIN) {
     $('#brand span').textContent = 'Appcrate';

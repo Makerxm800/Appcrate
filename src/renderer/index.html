@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-scheme="dark" data-style="graphite">
+<html lang="en" data-scheme="dark" data-style="default">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>Appcrate</title>
+<script src="boot.js"></script>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -14,7 +15,7 @@
     <div id="brand" title="Appcrate"><img src="../../assets/icon.png" alt=""><span>Appcrate</span></div>
     <nav id="tabstrip" aria-label="Tabs"></nav>
     <button id="tab-overflow" class="tab-overflow" hidden></button>
-    <button id="new-tab" class="icon-btn" title="New tab (Ctrl+T) — search apps, tabs and history" aria-label="New tab"><span class="ic" data-icon="plus"></span></button>
+    <button id="new-tab" class="icon-btn" title="New tab (Ctrl+T) — right-click for another tab of this site" aria-label="New tab"><span class="ic" data-icon="plus"></span></button>
     <div class="spacer"></div>
     <button id="palette-btn" class="search-pill" title="Search tabs, apps and history (Ctrl+K)" aria-label="Search tabs, apps and history"><span class="ic" data-icon="search"></span><span>Search</span><kbd>Ctrl K</kbd></button>
     <button id="history-btn" class="icon-btn" title="History (Ctrl+H)" aria-label="History"><span class="ic" data-icon="history"></span></button>
@@ -32,7 +33,7 @@
     <button id="nav-forward" class="icon-btn" title="Forward (Alt+Right)" aria-label="Forward"><span class="ic" data-icon="forward"></span></button>
     <button id="nav-reload" class="icon-btn" title="Reload (Ctrl+R)" aria-label="Reload"><span class="ic" data-icon="reload"></span></button>
     <button id="nav-home" class="icon-btn" title="App home" aria-label="App home"><span class="ic" data-icon="home"></span></button>
-    <div id="address"><img id="address-icon" alt=""><span id="address-text"></span><span id="address-badge" class="badge" hidden></span></div>
+    <div id="address"><img id="address-icon" src="../../assets/icon.png" alt=""><span id="address-text"></span><span id="address-badge" class="badge" hidden></span></div>
     <button id="nav-zoom-out" class="icon-btn" title="Zoom out" aria-label="Zoom out"><span class="ic" data-icon="zoomOut"></span></button>
     <button id="nav-zoom-in" class="icon-btn" title="Zoom in" aria-label="Zoom in"><span class="ic" data-icon="zoomIn"></span></button>
     <button id="nav-find" class="icon-btn wide" title="Find in page (Ctrl+F)" aria-label="Find in page"><span class="ic" data-icon="search"></span></button>
@@ -49,7 +50,7 @@
     <!-- vertical tab strip -->
     <aside id="sidetabs" hidden>
       <nav id="sidetabstrip" aria-label="Tabs"></nav>
-      <button id="side-new-tab" class="side-new">+ New tab</button>
+      <button id="side-new-tab" class="side-new" title="New tab (Ctrl+T) — right-click for another tab of this site"><span class="ic" data-icon="plus"></span><span>New tab</span></button>
     </aside>
 
     <!-- library / catalog (home) -->
@@ -57,33 +58,55 @@
       <div id="home-head">
         <div>
           <h1 id="home-title">Explore apps</h1>
-          <p id="home-sub">Turn any website into its own desktop app — own window or tab, own login.</p>
+          <p id="home-sub">Your apps first, then new ones to download. Paste a link anywhere here to open it in its app.</p>
         </div>
         <div id="home-actions">
-          <label id="search-box"><span class="ic" data-icon="search"></span><input id="search" type="text" placeholder="Search apps…" spellcheck="false"></label>
-          <button id="add-custom" class="primary-btn">+ Add website</button>
+          <label id="search-box"><span class="ic" data-icon="search"></span><input id="search" type="text" placeholder="Search or paste a link…" spellcheck="false"></label>
+          <button id="add-custom" class="primary-btn"><span class="ic" data-icon="plus"></span><span>Add website</span></button>
         </div>
       </div>
       <div id="space-banner" hidden></div>
-      <div id="category-row" role="tablist"></div>
+      <div id="paste-banner" hidden></div>
+      <div id="category-row" role="tablist" aria-label="Filter apps by category"></div>
       <section id="library-section">
         <h2>My Apps <span id="installed-count" class="count"></span></h2>
+        <p class="section-sub">Apps you downloaded. Open shows the app if it is already running — never a second copy.</p>
         <div id="library-grid" class="grid"></div>
-        <p id="library-empty" class="empty" hidden>No apps installed yet. Pick one below — YouTube, an AI chat, anything.</p>
+        <p id="library-empty" class="empty empty-state" hidden><span class="ic" data-icon="crate"></span><span>No apps installed yet. Pick one below — YouTube, an AI chat, anything.</span></p>
       </section>
       <section id="popular-section">
-        <h2>Most popular apps <button id="popular-see-all" class="see-all">See all</button></h2>
+        <h2>Most popular <button id="popular-see-all" class="see-all">See all</button></h2>
+        <p class="section-sub">The most downloaded apps, ranked. Apps you already have live in My Apps above, so they are not repeated here.</p>
         <div id="popular-list" class="ranked"></div>
       </section>
       <section id="foryou-section">
         <h2>Popular for you <span id="foryou-note" class="count"></span></h2>
+        <p class="section-sub">Picked from the kinds of apps you use, learned only on this PC.</p>
         <div id="foryou-list" class="ranked"></div>
       </section>
       <section id="catalog-section">
-        <h2>Catalog <span id="catalog-count" class="count"></span></h2>
+        <h2>All apps <span id="catalog-count" class="count"></span></h2>
+        <p class="section-sub">Everything you can download. The category buttons above filter this list and My Apps.</p>
         <div id="catalog-grid" class="grid"></div>
-        <p id="catalog-empty" class="empty" hidden>Nothing matches that search.</p>
+        <p id="catalog-empty" class="empty empty-state" hidden><span class="ic" data-icon="search"></span><span>Nothing matches that search.</span></p>
       </section>
+    </main>
+
+    <!-- new tab page (+ / Ctrl+T): Explore shortcuts, search, paste a link -->
+    <main id="newtab" hidden>
+      <div id="newtab-inner">
+        <h1>New tab</h1>
+        <p class="section-sub">Search your apps, download a popular one, or paste a link to open it in its app.</p>
+        <label id="newtab-search-box"><span class="ic" data-icon="search"></span>
+          <input id="newtab-search" type="text" placeholder="Search or paste a link…" spellcheck="false" autocomplete="off"></label>
+        <div id="newtab-paste" hidden></div>
+        <h2>My Apps</h2>
+        <div id="newtab-apps" class="newtab-grid"></div>
+        <p id="newtab-empty" class="empty empty-state" hidden><span class="ic" data-icon="crate"></span><span>No apps yet — download one below, or paste a link above.</span></p>
+        <h2>Most popular to download</h2>
+        <div id="newtab-popular" class="newtab-grid"></div>
+        <button id="newtab-explore" class="ghost-btn">Open Explore — all apps</button>
+      </div>
     </main>
 
     <!-- web content area: native views are positioned over this rect -->
@@ -98,7 +121,7 @@
 <!-- settings popup -->
 <div id="settings-overlay" class="overlay" hidden>
   <div id="settings" role="dialog" aria-label="Settings">
-    <div class="dialog-head"><h2>Settings</h2><button class="x-btn" data-close="settings-overlay" aria-label="Close settings"><span class="ic" data-icon="close"></span></button></div>
+    <div class="dialog-head"><h2><span class="ic" data-icon="gear"></span>Settings</h2><button class="x-btn" data-close="settings-overlay" aria-label="Close settings"><span class="ic" data-icon="close"></span></button></div>
     <div class="dialog-body" id="settings-body"></div>
   </div>
 </div>
@@ -106,12 +129,12 @@
 <!-- add custom website -->
 <div id="custom-overlay" class="overlay" hidden>
   <div class="dialog" role="dialog" aria-label="Add website as app">
-    <div class="dialog-head"><h2>Add website as app</h2><button class="x-btn" data-close="custom-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
+    <div class="dialog-head"><h2><span class="ic" data-icon="plus"></span>Add website as app</h2><button class="x-btn" data-close="custom-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
     <div class="dialog-body">
       <label class="field"><span>Website address</span>
         <input id="custom-url" type="text" placeholder="example.com" spellcheck="false" autocomplete="off"></label>
       <div id="custom-preview" hidden>
-        <img id="custom-icon" alt="">
+        <img id="custom-icon" src="../../assets/icon.png" alt="">
         <label class="field grow"><span>App name</span><input id="custom-name" type="text" spellcheck="false"></label>
       </div>
       <p id="custom-error" class="error" hidden></p>
@@ -127,7 +150,7 @@
 <!-- per-app settings -->
 <div id="app-overlay" class="overlay" hidden>
   <div class="dialog" role="dialog" aria-label="App settings">
-    <div class="dialog-head"><h2 id="app-dialog-title">App settings</h2><button class="x-btn" data-close="app-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
+    <div class="dialog-head"><h2><span class="ic" data-icon="gear"></span><span id="app-dialog-title">App settings</span></h2><button class="x-btn" data-close="app-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
     <div class="dialog-body" id="app-dialog-body"></div>
   </div>
 </div>
@@ -135,7 +158,7 @@
 <!-- history -->
 <div id="history-overlay" class="overlay top" hidden>
   <div id="history-panel" role="dialog" aria-label="History">
-    <div class="dialog-head"><h2>History</h2>
+    <div class="dialog-head"><h2><span class="ic" data-icon="history"></span>History</h2>
       <div class="head-actions">
         <button id="history-clear" class="ghost-btn small">Clear history</button>
         <button class="x-btn" data-close="history-overlay" aria-label="Close history"><span class="ic" data-icon="close"></span></button>
@@ -149,7 +172,7 @@
 <!-- ask dialog: replaces prompt()/confirm(), which Electron cannot show -->
 <div id="ask-overlay" class="overlay" hidden>
   <div class="dialog ask-dialog" role="dialog" aria-label="Question">
-    <div class="dialog-head"><h2 id="ask-title">Question</h2><button class="x-btn" data-close="ask-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
+    <div class="dialog-head"><h2><span class="ic" data-icon="alert"></span><span id="ask-title">Question</span></h2><button class="x-btn" data-close="ask-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
     <div class="dialog-body">
       <p id="ask-text" class="ask-text"></p>
       <label class="field" id="ask-field"><span id="ask-label">Name</span>
@@ -166,14 +189,14 @@
 <!-- command palette -->
 <div id="palette-overlay" class="overlay top" hidden>
   <div id="palette" role="dialog" aria-label="Search tabs, apps and history">
-    <input id="palette-input" type="text" placeholder="Search open tabs, apps and history…" spellcheck="false" autocomplete="off">
+    <input id="palette-input" type="text" placeholder="Search tabs, apps and history — or paste a link…" spellcheck="false" autocomplete="off">
     <div id="palette-results"></div>
   </div>
 </div>
 
 <div id="space-overlay" class="overlay" hidden>
   <div class="dialog" role="dialog" aria-label="Disk space warning">
-    <div class="dialog-head"><h2 id="space-title">Not enough space</h2><button class="x-btn" data-close="space-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
+    <div class="dialog-head"><h2><span class="ic" data-icon="storage"></span><span id="space-title">Not enough space</span></h2><button class="x-btn" data-close="space-overlay" aria-label="Close"><span class="ic" data-icon="close"></span></button></div>
     <div class="dialog-body">
       <p id="space-text" style="line-height:1.55"></p>
       <div class="dialog-actions" id="space-actions"></div>
@@ -182,8 +205,8 @@
 </div>
 <div id="tab-menu" class="menu" role="menu" hidden></div>
 <div id="tab-preview" hidden>
-  <div id="tab-preview-media"><img alt="">
-    <div id="tab-preview-fallback" hidden><img id="tab-preview-icon" alt=""><span id="tab-preview-state"></span></div>
+  <div id="tab-preview-media"><img src="../../assets/icon.png" alt="">
+    <div id="tab-preview-fallback" hidden><img id="tab-preview-icon" src="../../assets/icon.png" alt=""><span id="tab-preview-state"></span></div>
   </div>
   <div id="tab-preview-meta"><div id="tab-preview-title"></div><div id="tab-preview-url"></div></div>
 </div>
